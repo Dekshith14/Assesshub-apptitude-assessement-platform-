@@ -1,0 +1,26 @@
+COLUMNS: id, candidate_id, assessment_id, randomized_question_order, randomized_option_order, attempt_status, started_at, completed_at, expires_at, created_at, updated_at
+TOTAL ATTEMPTS: 6
+
+ALL ATTEMPTS:
+  candidate: 924fd0ad... | status: in_progress | q_order: ["0e26021e-6f37-4cf8-9e3d-0d873c9f1f15","102ad36a-4ee9-4a9f-8721-139561eae66a","b3d34f37-a60f-4aa2-b7c1-edb4e43cf685","1306281a-0755-487d-9efd-cf0047255a27"]
+  candidate: 081462a9... | status: completed | q_order: ["fe453e44-7315-48be-90b4-16194bfcbffe","3f22487f-28b4-45d4-98a7-6fae06dc4b8b"]
+  candidate: 2b5b4d58... | status: completed | q_order: ["fe453e44-7315-48be-90b4-16194bfcbffe","3f22487f-28b4-45d4-98a7-6fae06dc4b8b"]
+  candidate: 3c8477b7... | status: completed | q_order: ["cd9bbd68-a225-447a-8047-be41c3f1fce2"]
+  candidate: e3b5606b... | status: completed | q_order: ["cd9bbd68-a225-447a-8047-be41c3f1fce2"]
+  candidate: dc19dbe4... | status: completed | q_order: ["cd9bbd68-a225-447a-8047-be41c3f1fce2"]
+
+CANDIDATES:
+  924fd0ad... | T1 | status: in_progress
+  26e56dbd... | T2 | status: pending
+  dd8c61fe... | T1 | status: pending
+  2b5b4d58... | T2 | status: completed
+  081462a9... | T1 | status: completed
+  3c8477b7... | T3 | status: completed
+  e3b5606b... | T2 | status: completed
+  dc19dbe4... | T1 | status: completed
+
+ASSESSMENT QUESTION COUNTS:
+  assessment: 17c469f8... | questions: 2
+  assessment: 0efa63bf... | questions: 2
+  assessment: 989595ae... | questions: 4
+  assessment: 949dafdd... | questions: 1

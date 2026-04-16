@@ -1,0 +1,27 @@
+Executed query { text: 'SELECT id, full_name FROM users', duration: 77, rows: 6 }
+[
+  {
+    "id": "78ea2998-d17a-4443-b416-d438fdaeda27",
+    "full_name": "Dekshith"
+  },
+  {
+    "id": "64b677a1-3511-4300-a551-532ad6b72e97",
+    "full_name": "Manager "
+  },
+  {
+    "id": "4176fb09-e87c-4c36-a73f-fc681ad0194a",
+    "full_name": "Admin"
+  },
+  {
+    "id": "46497a64-d013-4136-9ee0-3c4ab5c71c4f",
+    "full_name": "Recruiter"
+  },
+  {
+    "id": "b76dacad-c11c-4975-a2bd-ae3499ca4295",
+    "full_name": "RECRUITER2"
+  },
+  {
+    "id": "af10444c-8d31-4ca6-8d97-5e7534605eea",
+    "full_name": "M2"
+  }
+]

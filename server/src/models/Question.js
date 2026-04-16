@@ -1,0 +1,423 @@
+import { query } from '../config/database.js';
+
+/**
+ * Shared query function for all tenant questions
+ */
+export const findQuestionsByTenantId = async (tenantId, filters = {}) => {
+    let queryText = `
+        SELECT q.*, COALESCE(d.name, INITCAP(REPLACE(q.domain::TEXT, '_', ' '))) as domain_name 
+        FROM questions q
+        LEFT JOIN domains d ON q.domain_id = d.id
+        WHERE (q.tenant_id = $1 OR q.tenant_id IS NULL)
+    `;
+    const params = [tenantId];
+
+    // Scoping for Manager/Recruiter
+    if (filters.managerId && filters.role) {
+        if (filters.role === 'MANAGER' || filters.role === 'RECRUITER') {
+            let scopingQuery = `(q.created_by_manager_id = $${params.length + 1}`;
+            params.push(filters.managerId);
+
+            if (filters.userDomainId) {
+                scopingQuery += ` OR q.domain_id = $${params.length + 1}`;
+                params.push(filters.userDomainId);
+            }
+
+            scopingQuery += ` OR q.tenant_id IS NULL)`;
+            queryText += ` AND ${scopingQuery}`;
+        }
+    }
+
+    let paramCount = params.length + 1;
+
+    if (filters.domain) {
+        queryText += ` AND (q.domain::text = $${paramCount} OR q.domain_id IN (SELECT id FROM domains WHERE slug = $${paramCount}))`;
+        params.push(filters.domain);
+        paramCount++;
+    }
+
+    if (filters.domainId) {
+        queryText += ` AND (q.domain_id = $${paramCount} OR (q.domain_id IS NULL AND q.domain::text = (SELECT slug FROM domains WHERE id = $${paramCount} LIMIT 1)))`;
+        params.push(filters.domainId);
+        paramCount++;
+    }
+
+    if (filters.difficulty) {
+        queryText += ` AND LOWER(TRIM(q.difficulty)) = LOWER(TRIM($${paramCount}))`;
+        params.push(filters.difficulty);
+        paramCount++;
+    }
+
+    if (filters.search) {
+        queryText += ` AND q.question_text ILIKE $${paramCount}`;
+        params.push(`%${filters.search}%`);
+        paramCount++;
+    }
+
+    queryText += ' ORDER BY q.created_at DESC';
+
+    if (filters.limit) {
+        queryText += ` LIMIT $${paramCount++}`;
+        params.push(filters.limit);
+    }
+    if (filters.offset) {
+        queryText += ` OFFSET $${paramCount++}`;
+        params.push(filters.offset);
+    }
+
+    const result = await query(queryText, params);
+    return result.rows;
+};
+
+export const createQuestion = async (userId, tenantId, domain, questionText, options, correctAnswer, difficulty = 'medium', domainId = null, managerId = null) => {
+    const result = await query(
+        `INSERT INTO questions (created_by, tenant_id, domain, question_text, options, correct_answer, difficulty, domain_id, created_by_manager_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         RETURNING *`,
+        [userId, tenantId, domain, questionText, JSON.stringify(options), correctAnswer, difficulty, domainId, managerId || userId]
+    );
+    return result.rows[0];
+};
+
+/**
+ * Backward compatible search for specific recruiters if needed
+ */
+export const findQuestionsByRecruiterId = async (recruiterId, filters = {}) => {
+    let queryText = `
+        SELECT q.*, COALESCE(d.name, INITCAP(REPLACE(q.domain::TEXT, '_', ' '))) as domain_name 
+        FROM questions q
+        LEFT JOIN domains d ON q.domain_id = d.id
+        WHERE q.created_by = $1
+    `;
+    const params = [recruiterId];
+    let paramCount = 2;
+
+    if (filters.domain) {
+        queryText += ` AND (q.domain = $${paramCount} OR q.domain_id IN (SELECT id FROM domains WHERE slug = $${paramCount}))`;
+        params.push(filters.domain);
+        paramCount++;
+    }
+
+    if (filters.difficulty) {
+        queryText += ` AND q.difficulty = $${paramCount}`;
+        params.push(filters.difficulty);
+        paramCount++;
+    }
+
+    if (filters.search) {
+        queryText += ` AND q.question_text ILIKE $${paramCount}`;
+        params.push(`%${filters.search}%`);
+        paramCount++;
+    }
+
+    queryText += ' ORDER BY q.created_at DESC';
+
+    if (filters.limit) {
+        queryText += ` LIMIT $${paramCount++}`;
+        params.push(filters.limit);
+    }
+    if (filters.offset) {
+        queryText += ` OFFSET $${paramCount++}`;
+        params.push(filters.offset);
+    }
+
+    const result = await query(queryText, params);
+    return result.rows;
+};
+
+export const findAllQuestions = async (filters = {}) => {
+    let queryText = `
+        SELECT q.*, COALESCE(d.name, INITCAP(REPLACE(q.domain::TEXT, '_', ' '))) as domain_name 
+        FROM questions q
+        LEFT JOIN domains d ON q.domain_id = d.id
+        WHERE 1=1
+    `;
+    const params = [];
+    let paramCount = 1;
+
+    if (filters.domain) {
+        queryText += ` AND (q.domain::text = $${paramCount} OR q.domain_id IN (SELECT id FROM domains WHERE slug = $${paramCount}))`;
+        params.push(filters.domain);
+        paramCount++;
+    }
+
+    if (filters.domainId) {
+        queryText += ` AND (q.domain_id = $${paramCount} OR (q.domain_id IS NULL AND q.domain::text = (SELECT slug FROM domains WHERE id = $${paramCount} LIMIT 1)))`;
+        params.push(filters.domainId);
+        paramCount++;
+    }
+
+    if (filters.difficulty) {
+        queryText += ` AND LOWER(TRIM(q.difficulty)) = LOWER(TRIM($${paramCount}))`;
+        params.push(filters.difficulty);
+        paramCount++;
+    }
+
+    if (filters.search) {
+        queryText += ` AND q.question_text ILIKE $${paramCount}`;
+        params.push(`%${filters.search}%`);
+        paramCount++;
+    }
+
+    queryText += ' ORDER BY q.created_at DESC';
+
+    if (filters.limit) {
+        queryText += ` LIMIT $${paramCount++}`;
+        params.push(filters.limit);
+    }
+    if (filters.offset) {
+        queryText += ` OFFSET $${paramCount++}`;
+        params.push(filters.offset);
+    }
+
+    const result = await query(queryText, params);
+    return result.rows;
+};
+
+export const countQuestions = async (tenantId = null, filters = {}) => {
+    let queryText = 'SELECT COUNT(*) FROM questions q WHERE 1=1';
+    const params = [];
+    let paramCount = 1;
+
+    if (filters.managerId && filters.role) {
+        if (filters.role === 'MANAGER' || filters.role === 'RECRUITER') {
+            let scopingQuery = `(q.created_by_manager_id = $${paramCount++}`;
+            params.push(filters.managerId);
+
+            if (filters.userDomainId) {
+                scopingQuery += ` OR q.domain_id = $${paramCount++}`;
+                params.push(filters.userDomainId);
+            }
+
+            scopingQuery += ` OR q.tenant_id IS NULL)`;
+            queryText += ` AND ${scopingQuery}`;
+        }
+    }
+
+    if (tenantId) {
+        queryText += ` AND (q.tenant_id = $${paramCount++} OR q.tenant_id IS NULL)`;
+        params.push(tenantId);
+    }
+
+    if (filters.domain) {
+        queryText += ` AND (q.domain::text = $${paramCount} OR q.domain_id IN (SELECT id FROM domains WHERE slug = $${paramCount}))`;
+        params.push(filters.domain);
+        paramCount++;
+    }
+
+    if (filters.domainId) {
+        queryText += ` AND (q.domain_id = $${paramCount} OR (q.domain_id IS NULL AND q.domain::text = (SELECT slug FROM domains WHERE id = $${paramCount} LIMIT 1)))`;
+        params.push(filters.domainId);
+        paramCount++;
+    }
+
+    if (filters.difficulty) {
+        queryText += ` AND LOWER(TRIM(q.difficulty)) = LOWER(TRIM($${paramCount}))`;
+        params.push(filters.difficulty);
+        paramCount++;
+    }
+
+    if (filters.search) {
+        queryText += ` AND q.question_text ILIKE $${paramCount++}`;
+        params.push(`%${filters.search}%`);
+    }
+
+    const result = await query(queryText, params);
+    return parseInt(result.rows[0].count);
+};
+
+export const findQuestionById = async (id, tenantId = null) => {
+    let queryText = `SELECT q.*, d.name as domain_name 
+         FROM questions q
+         LEFT JOIN domains d ON q.domain_id = d.id
+         WHERE q.id = $1`;
+    const params = [id];
+
+    if (tenantId) {
+        queryText += ' AND q.tenant_id = $2';
+        params.push(tenantId);
+    }
+
+    const result = await query(queryText, params);
+    return result.rows[0];
+};
+
+export const updateQuestion = async (id, tenantId, updates) => {
+    const fields = [];
+    const values = [];
+    let paramCount = 1;
+
+    if (updates.domain_id !== undefined) {
+        fields.push(`domain_id = $${paramCount++}`);
+        values.push(updates.domain_id);
+    }
+    if (updates.domain !== undefined) {
+        fields.push(`domain = $${paramCount++}`);
+        values.push(updates.domain);
+    }
+    if (updates.question_text !== undefined) {
+        fields.push(`question_text = $${paramCount++}`);
+        values.push(updates.question_text);
+    }
+    if (updates.options !== undefined) {
+        fields.push(`options = $${paramCount++}`);
+        values.push(JSON.stringify(updates.options));
+    }
+    if (updates.correct_answer !== undefined) {
+        fields.push(`correct_answer = $${paramCount++}`);
+        values.push(updates.correct_answer);
+    }
+    if (updates.difficulty !== undefined) {
+        fields.push(`difficulty = $${paramCount++}`);
+        values.push(updates.difficulty);
+    }
+
+    if (fields.length === 0) return null;
+
+    fields.push(`updated_at = NOW()`);
+
+    let queryText = `UPDATE questions SET ${fields.join(', ')} WHERE id = $${paramCount++}`;
+    values.push(id);
+
+    if (tenantId) {
+        queryText += ` AND tenant_id = $${paramCount}`;
+        values.push(tenantId);
+    }
+
+    const result = await query(
+        `${queryText} RETURNING *`,
+        values
+    );
+
+    return result.rows[0];
+};
+
+export const deleteQuestion = async (id, tenantId = null) => {
+    let queryText = 'DELETE FROM questions WHERE id = $1';
+    const params = [id];
+
+    if (tenantId) {
+        queryText += ' AND tenant_id = $2';
+        params.push(tenantId);
+    }
+
+    const result = await query(
+        `${queryText} RETURNING id`,
+        params
+    );
+    return result.rows[0];
+};
+
+export const deleteQuestions = async (ids, tenantId = null) => {
+    let queryText = 'DELETE FROM questions WHERE id = ANY($1)';
+    const params = [ids];
+
+    if (tenantId) {
+        queryText += ' AND tenant_id = $2';
+        params.push(tenantId);
+    }
+
+    const result = await query(
+        `${queryText} RETURNING id`,
+        params
+    );
+    return result.rows;
+};
+
+export const deleteQuestionsByFilter = async (tenantId, filters = {}, isSuperAdmin = false) => {
+    let queryText = 'DELETE FROM questions WHERE 1=1';
+    const params = [];
+    let paramCount = 1;
+
+    if (!isSuperAdmin) {
+        queryText += ` AND (tenant_id = $${paramCount} OR tenant_id IS NULL)`;
+        params.push(tenantId);
+        paramCount++;
+    }
+
+    if (filters.domainId) {
+        queryText += ` AND (domain_id = $${paramCount} OR (domain_id IS NULL AND domain::text = (SELECT slug FROM domains WHERE id = $${paramCount} LIMIT 1)))`;
+        params.push(filters.domainId);
+        paramCount++;
+    }
+
+    if (filters.search) {
+        queryText += ` AND question_text ILIKE $${paramCount}`;
+        params.push(`%${filters.search}%`);
+        paramCount++;
+    }
+
+    queryText += ' RETURNING id';
+    const result = await query(queryText, params);
+    return result.rows;
+};
+
+export const checkQuestionsInAssessmentsByFilter = async (tenantId, filters = {}, isSuperAdmin = false) => {
+    let queryText = `
+        SELECT DISTINCT aq.question_id 
+        FROM assessment_questions aq
+        JOIN questions q ON aq.question_id = q.id
+        WHERE 1=1
+    `;
+    const params = [];
+    let paramCount = 1;
+
+    if (!isSuperAdmin) {
+        queryText += ` AND (q.tenant_id = $${paramCount} OR q.tenant_id IS NULL)`;
+        params.push(tenantId);
+        paramCount++;
+    }
+
+    if (filters.domainId) {
+        queryText += ` AND (q.domain_id = $${paramCount} OR (q.domain_id IS NULL AND q.domain::text = (SELECT slug FROM domains WHERE id = $${paramCount} LIMIT 1)))`;
+        params.push(filters.domainId);
+        paramCount++;
+    }
+
+    if (filters.search) {
+        queryText += ` AND q.question_text ILIKE $${paramCount}`;
+        params.push(`%${filters.search}%`);
+        paramCount++;
+    }
+
+    const result = await query(queryText, params);
+    return result.rows;
+};
+
+export const bulkCreateQuestions = async (questions, tenantId, managerId = null) => {
+    const values = [];
+    const placeholders = [];
+
+    questions.forEach((q, index) => {
+        const offset = index * 9;
+        placeholders.push(`($${offset + 1}, $${offset + 2}, $${offset + 3}, $${offset + 4}, $${offset + 5}, $${offset + 6}, $${offset + 7}, $${offset + 8}, $${offset + 9})`);
+        values.push(
+            q.userId,
+            tenantId,
+            q.domain,
+            q.question_text,
+            JSON.stringify(q.options),
+            q.correct_answer,
+            q.difficulty || 'medium',
+            q.domain_id || null,
+            managerId || q.userId
+        );
+    });
+
+    const result = await query(
+        `INSERT INTO questions (created_by, tenant_id, domain, question_text, options, correct_answer, difficulty, domain_id, created_by_manager_id)
+         VALUES ${placeholders.join(', ')}
+         RETURNING *`,
+        values
+    );
+
+    return result.rows;
+};
+
+export const checkQuestionsInAssessments = async (questionIds) => {
+    const result = await query(
+        'SELECT DISTINCT question_id FROM assessment_questions WHERE question_id = ANY($1)',
+        [questionIds]
+    );
+    return result.rows;
+};

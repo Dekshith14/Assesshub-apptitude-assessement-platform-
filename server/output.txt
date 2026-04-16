@@ -1,0 +1,55 @@
+Executed query {
+  text: 'SELECT id, full_name, tenant_id FROM users',
+  duration: 70,
+  rows: 6
+}
+--- User-wise question counts ---
+Executed query {
+  text: 'SELECT COUNT(*) FROM questions WHERE created_by_manager_id = $1',
+  duration: 4,
+  rows: 1
+}
+Dekshith             (78ea2998-d17a-4443-b416-d438fdaeda27): 500
+Executed query {
+  text: 'SELECT COUNT(*) FROM questions WHERE created_by_manager_id = $1',
+  duration: 1,
+  rows: 1
+}
+Manager              (64b677a1-3511-4300-a551-532ad6b72e97): 0
+Executed query {
+  text: 'SELECT COUNT(*) FROM questions WHERE created_by_manager_id = $1',
+  duration: 1,
+  rows: 1
+}
+Admin                (4176fb09-e87c-4c36-a73f-fc681ad0194a): 0
+Executed query {
+  text: 'SELECT COUNT(*) FROM questions WHERE created_by_manager_id = $1',
+  duration: 1,
+  rows: 1
+}
+Recruiter            (46497a64-d013-4136-9ee0-3c4ab5c71c4f): 0
+Executed query {
+  text: 'SELECT COUNT(*) FROM questions WHERE created_by_manager_id = $1',
+  duration: 1,
+  rows: 1
+}
+RECRUITER2           (b76dacad-c11c-4975-a2bd-ae3499ca4295): 0
+Executed query {
+  text: 'SELECT COUNT(*) FROM questions WHERE created_by_manager_id = $1',
+  duration: 1,
+  rows: 1
+}
+M2                   (af10444c-8d31-4ca6-8d97-5e7534605eea): 0
+Executed query {
+  text: 'SELECT COUNT(*) FROM questions WHERE tenant_id IS NULL',
+  duration: 1,
+  rows: 1
+}
+Global (tenant_id IS NULL): 0
+Executed query {
+  text: 'SELECT tenant_id, COUNT(*) FROM questions GROUP BY tenant_id',
+  duration: 1,z
+  rows: 1
+}
+--- Tenant-wise question counts ---
+dc7a566b-f6d3-460c-85a8-bbe96478f91f: 500

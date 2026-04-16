@@ -1,0 +1,470 @@
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '@/hooks/useAuth';
+import DashboardLayout from '@/components/layout/DashboardLayout';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Slider } from '@/components/ui/slider';
+import { useToast } from '@/hooks/use-toast';
+import { assessmentsAPI, questionsAPI, domainsAPI } from '@/lib/api';
+import { ArrowLeft, Loader2, Copy, CheckCircle2, ShieldAlert, ChevronDown, LayoutPanelLeft, Clock } from 'lucide-react';
+import { z } from 'zod';
+import { Switch } from '@/components/ui/switch';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
+import { cn } from '@/lib/utils';
+
+const assessmentSchema = z.object({
+  title: z.string()
+    .min(3, 'Title must be at least 3 characters')
+    .max(100)
+    .regex(/^[a-zA-Z0-9\s!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]+$/, 'Title contains invalid characters'),
+  description: z.string().max(500).optional(),
+  instructions: z.string().max(2000).optional(),
+  duration_minutes: z.number().min(5).max(180),
+});
+
+interface Domain {
+  id: string;
+  name: string;
+  slug: string;
+  counts: {
+    total: number;
+    easy: number;
+    medium: number;
+    hard: number;
+  };
+}
+
+export default function CreateAssessment() {
+  const { user, loading: authLoading } = useAuth();
+  const navigate = useNavigate();
+  const { toast } = useToast();
+
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [instructions, setInstructions] = useState('');
+  const [duration, setDuration] = useState(60);
+  const [domains, setDomains] = useState<Domain[]>([]);
+
+  // questionsConfig: { [domainId]: { easy: number, medium: number, hard: number } }
+  const [questionsConfig, setQuestionsConfig] = useState<Record<string, Record<string, number>>>({});
+  const [thresholds, setThresholds] = useState<Record<string, number>>({ overall: 60 });
+
+  const [securityConfig, setSecurityConfig] = useState({
+    disableRightClick: false,
+    disableCopyPaste: false,
+    maxTabSwitchWarnings: 3,
+    fullscreenRequired: false,
+    autoSubmitOnViolation: false,
+    disablePrintScreen: false,
+    monitorWindowResize: false,
+    detectDevTools: false,
+  });
+
+  const [deadlineHours, setDeadlineHours] = useState<number | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [created, setCreated] = useState(false);
+  const [shareLink, setShareLink] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!authLoading && !user) navigate('/auth');
+  }, [user, authLoading, navigate]);
+
+  useEffect(() => {
+    if (user) {
+      fetchDomainsAndCounts();
+    }
+  }, [user]);
+
+  const fetchDomainsAndCounts = async () => {
+    try {
+      const domainsRes = await domainsAPI.getAll();
+      const fetchedDomains = domainsRes.data || [];
+      setDomains(fetchedDomains);
+
+      const slugToDomainId: Record<string, string> = {};
+
+      fetchedDomains.forEach((d: any) => {
+        slugToDomainId[d.slug] = d.id;
+      });
+
+      // Initialize config with zeros if not set
+      const initialConfig: Record<string, Record<string, number>> = {};
+      const initialThresholds: Record<string, number> = { overall: 60 };
+
+      fetchedDomains.forEach((d: Domain) => {
+        initialConfig[d.id] = { easy: 0, medium: 0, hard: 0 };
+        initialThresholds[d.id] = 50;
+      });
+
+      setQuestionsConfig(initialConfig);
+      setThresholds(initialThresholds);
+    } catch (error) {
+      console.error('Error fetching data:', error);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrors({});
+
+    const result = assessmentSchema.safeParse({ title, description, instructions, duration_minutes: duration });
+    if (!result.success) {
+      const fieldErrors: Record<string, string> = {};
+      result.error.errors.forEach((err) => { if (err.path[0]) fieldErrors[err.path[0] as string] = err.message; });
+      setErrors(fieldErrors);
+      return;
+    }
+
+    const total = Object.values(questionsConfig).reduce((sum, domainConfig) => {
+      return sum + Object.values(domainConfig).reduce((dSum, count) => dSum + count, 0);
+    }, 0);
+
+    if (total === 0) {
+      toast({ title: 'No questions selected', description: 'Please select at least one question', variant: 'destructive' });
+      return;
+    }
+
+    setLoading(true);
+    try {
+      // Check for duplicate title (Optional: frontend pre-check if we had a list, 
+      // but let's assume backend handles unique constraint if we add one.
+      // For now, we'll just check if title is valid.)
+      
+      const questionIds: string[] = [];
+
+      for (const [domainId, config] of Object.entries(questionsConfig)) {
+        for (const [difficulty, count] of Object.entries(config)) {
+          if (count > 0) {
+            // Find if it's a UUID or slug
+            const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(domainId);
+            // Request a large enough limit to get all available for shuffling
+            const filters: any = { limit: 1000, difficulty };
+            if (isUUID) filters.domainId = domainId;
+            else filters.domain = domainId;
+
+            const response = await questionsAPI.getAll(filters);
+            const domainQuestions = response.data || [];
+            const shuffled = domainQuestions.sort(() => Math.random() - 0.5).slice(0, count);
+            shuffled.forEach((q: any) => questionIds.push(q.id));
+          }
+        }
+      }
+
+      if (questionIds.length === 0) {
+        toast({
+          title: 'Assessment is empty',
+          description: 'No questions were found in the database matching your selection. Please check your question bank.',
+          variant: 'destructive'
+        });
+        setLoading(false);
+        return;
+      }
+
+      let expiresAt = null;
+      if (deadlineHours) {
+        const date = new Date();
+        date.setHours(date.getHours() + deadlineHours);
+        expiresAt = date.toISOString();
+      }
+
+      const response = await assessmentsAPI.create({
+        title,
+        description: description || null,
+        durationMinutes: duration,
+        questionsConfig,
+        thresholds,
+        securityConfig,
+        questionIds,
+        expiresAt,
+        instructions: instructions || null
+      });
+
+      const assessmentToken = response.data.shareToken || response.data.share_token;
+      setShareLink(`${window.location.origin}/test/${assessmentToken}`);
+      setCreated(true);
+      toast({ title: 'Assessment created!', description: 'Your assessment is ready to share' });
+    } catch (error) {
+      toast({ title: 'Error', description: 'Failed to create assessment', variant: 'destructive' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const copyLink = () => {
+    navigator.clipboard.writeText(shareLink);
+    toast({ title: 'Link copied!', description: 'Assessment link copied to clipboard' });
+  };
+
+  const totalQuestionsTotal = Object.values(questionsConfig).reduce((sum, domainConfig) => {
+    return sum + Object.values(domainConfig).reduce((dSum, count) => dSum + count, 0);
+  }, 0);
+
+  if (authLoading || !user) {
+    return <div className="min-h-screen flex items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
+  }
+
+  if (created) {
+    return (
+      <DashboardLayout>
+        <div className="p-6 lg:p-8">
+          <Card className="max-w-lg mx-auto">
+            <CardContent className="pt-8 text-center">
+              <div className="w-16 h-16 bg-success/10 rounded-full flex items-center justify-center mx-auto mb-4">
+                <CheckCircle2 className="h-8 w-8 text-success" />
+              </div>
+              <h2 className="text-2xl font-bold mb-2">Assessment Created!</h2>
+              <p className="text-muted-foreground mb-6">Share this link with candidates to take the test</p>
+              <div className="flex items-center gap-2 bg-muted p-3 rounded-lg mb-6">
+                <Input value={shareLink} readOnly className="bg-transparent border-0 text-sm" />
+                <Button size="icon" variant="ghost" onClick={copyLink}><Copy className="h-4 w-4" /></Button>
+              </div>
+              <div className="flex gap-3">
+                <Button variant="outline" className="flex-1" onClick={() => navigate('/dashboard/assessments')}>View All Assessments</Button>
+                <Button className="flex-1" onClick={() => { setCreated(false); setTitle(''); setDescription(''); }}>Create Another</Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </DashboardLayout>
+    );
+  }
+
+  return (
+    <DashboardLayout>
+      <div className="p-6 lg:p-8 max-w-3xl mx-auto">
+        <Button variant="ghost" onClick={() => navigate('/dashboard/assessments')} className="mb-6">
+          <ArrowLeft className="mr-2 h-4 w-4" /> Back to Assessments
+        </Button>
+
+        <div className="mb-8">
+          <h1 className="text-2xl lg:text-3xl font-bold">Create Assessment</h1>
+          <p className="text-muted-foreground mt-1">Configure your assessment settings</p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-8">
+          <Card>
+            <CardHeader><CardTitle>Basic Information</CardTitle><CardDescription>Give your assessment a name and description</CardDescription></CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="title">Assessment Title *</Label>
+                <Input id="title" placeholder="e.g., Software Engineer Aptitude Test" value={title} onChange={(e) => setTitle(e.target.value)} className={errors.title ? 'border-destructive' : ''} />
+                {errors.title && <p className="text-sm text-destructive">{errors.title}</p>}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="description">Candidate-facing Description (Displayed on landing page)</Label>
+                <Textarea id="description" placeholder="Brief description for candidates..." value={description} onChange={(e) => setDescription(e.target.value)} rows={3} />
+              </div>
+              <div className="space-y-2 pt-2">
+                <Label htmlFor="instructions" className="flex items-center gap-2">
+                  Custom Instructions
+                </Label>
+                <Textarea 
+                  id="instructions" 
+                  placeholder="e.g., You will need a calculator for Section 2. Follow all standard code of conduct..." 
+                  value={instructions} 
+                  onChange={(e) => setInstructions(e.target.value)} 
+                  className="min-h-[120px] font-mono text-sm"
+                />
+                <p className="text-[10px] text-muted-foreground italic">These instructions will be shown to the candidate after they enter their details but before starting the timer.</p>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader><CardTitle>Test Duration</CardTitle><CardDescription>Set the total time allowed per candidate</CardDescription></CardHeader>
+            <CardContent>
+              <div className="space-y-4">
+                <div className="flex items-center justify-between"><Label>Duration</Label><span className="text-lg font-semibold">{duration} minutes</span></div>
+                <Slider value={[duration]} onValueChange={([value]) => setDuration(value)} min={15} max={180} step={5} />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle>Assessment Deadline</CardTitle>
+                  <CardDescription>Automatically mark as completed after test duration</CardDescription>
+                </div>
+                <Switch
+                  checked={deadlineHours !== null}
+                  onCheckedChange={(checked) => setDeadlineHours(checked ? 24 : null)}
+                />
+              </div>
+            </CardHeader>
+            {deadlineHours !== null && (
+              <CardContent className="space-y-4 pt-0">
+                <div className="bg-primary/5 p-4 rounded-lg border border-primary/10 flex items-center gap-3">
+                  <Clock className="h-5 w-5 text-primary" />
+                  <div>
+                    <p className="text-sm font-bold">Automatic Completion Enabled</p>
+                    <p className="text-xs text-muted-foreground">The test will expire and mark itself as completed in {deadlineHours} hours.</p>
+                  </div>
+                </div>
+                <div className="space-y-4 pt-2">
+                  <div className="flex items-center justify-between">
+                    <Label>Time until expiry</Label>
+                    <span className="text-lg font-semibold">
+                      {deadlineHours < 24 ? `${deadlineHours} hours` :
+                        deadlineHours === 24 ? "1 day" :
+                          `${Math.round(deadlineHours / 24)} days`}
+                    </span>
+                  </div>
+                  <Slider
+                    value={[deadlineHours]}
+                    onValueChange={([value]) => setDeadlineHours(value)}
+                    min={1}
+                    max={168}
+                    step={deadlineHours < 24 ? 1 : 24}
+                  />
+                  <p className="text-[10px] text-muted-foreground italic">
+                    Maximum deadline is 7 days. Once expired, the test will be marked as 'Completed' and the link will stop working.
+                  </p>
+                </div>
+              </CardContent>
+            )}
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <LayoutPanelLeft className="h-5 w-5 text-primary" />
+                Question Distribution
+              </CardTitle>
+              <CardDescription>Select number of questions by domain and difficulty</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <Accordion type="multiple" className="w-full space-y-3">
+                {domains.map((domain) => {
+                  const domainConfig = questionsConfig[domain.id] || { easy: 0, medium: 0, hard: 0 };
+                  const domainTotal = Object.values(domainConfig).reduce((s, v) => s + v, 0);
+                  const available = domain.counts;
+
+                  return (
+                    <AccordionItem
+                      key={domain.id}
+                      value={domain.id}
+                      className="border rounded-xl px-4 bg-muted/20 data-[state=open]:bg-muted/40 transition-colors"
+                    >
+                      <AccordionTrigger className="hover:no-underline py-4">
+                        <div className="flex items-center justify-between w-full pr-4">
+                          <div className="flex flex-col items-start gap-0.5">
+                            <span className="font-bold text-base text-foreground">{domain.name}</span>
+                            <span className="text-xs text-muted-foreground">Adjust easy, medium and hard questions</span>
+                          </div>
+                          <div className="bg-background/80 px-3 py-1 rounded-full border shadow-sm">
+                            <span className={`font-bold ${domainTotal > available.total ? 'text-destructive' : 'text-primary'}`}>
+                              {domainTotal}
+                            </span>
+                            <span className="text-xs text-muted-foreground ml-1">/ {available.total}</span>
+                          </div>
+                        </div>
+                      </AccordionTrigger>
+                      <AccordionContent className="pb-6 pt-2">
+                        <div className="grid gap-8 pl-4 border-l-2 border-primary/20 mt-2">
+                          {(['easy', 'medium', 'hard'] as const).map((diff) => (
+                            <div key={diff} className="space-y-3 px-2">
+                              <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-2">
+                                  <div className={cn(
+                                    "w-1.5 h-1.5 rounded-full",
+                                    diff === 'easy' ? "bg-green-500" : diff === 'medium' ? "bg-amber-500" : "bg-red-500"
+                                  )} />
+                                  <Label className="text-xs uppercase tracking-widest font-black text-muted-foreground">{diff}</Label>
+                                </div>
+                                <div className="text-xs font-bold tabular-nums">
+                                  <span className={domainConfig[diff] > (available as any)[diff] ? 'text-destructive' : 'text-primary'}>
+                                    {domainConfig[diff]}
+                                  </span>
+                                  <span className="text-muted-foreground/60 font-medium ml-1">available {(available as any)[diff]}</span>
+                                </div>
+                              </div>
+                              <Slider
+                                value={[domainConfig[diff]]}
+                                onValueChange={([value]) => setQuestionsConfig(prev => ({
+                                  ...prev,
+                                  [domain.id]: { ...(prev[domain.id] || {}), [diff]: value }
+                                }))}
+                                min={0}
+                                max={(available as any)[diff] || 0}
+                                step={1}
+                                disabled={(available as any)[diff] === 0}
+                                className="py-2"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      </AccordionContent>
+                    </AccordionItem>
+                  );
+                })}
+              </Accordion>
+
+              <div className="pt-6 border-t flex items-center justify-between px-2">
+                <span className="font-medium text-muted-foreground">Total Questions Selected</span>
+                <div className="flex items-baseline gap-1">
+                  <span className="text-3xl font-black text-primary">{totalQuestionsTotal}</span>
+                  <span className="text-sm font-medium text-muted-foreground">questions</span>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader><CardTitle>Passing Thresholds</CardTitle><CardDescription>Set minimum scores required to pass</CardDescription></CardHeader>
+            <CardContent className="space-y-6">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between"><Label className="font-semibold">Overall Passing Score</Label><span className="text-lg font-semibold">{thresholds.overall}%</span></div>
+                <Slider value={[thresholds.overall]} onValueChange={([value]) => setThresholds(prev => ({ ...prev, overall: value }))} min={0} max={100} step={5} />
+              </div>
+              <div className="pt-4 border-t space-y-4">
+                <p className="text-sm text-muted-foreground">Domain-specific thresholds (optional)</p>
+                {domains.map((domain) => (
+                  <div key={domain.id} className="space-y-2">
+                    <div className="flex items-center justify-between"><Label className="text-sm">{domain.name}</Label><span className="font-medium">{thresholds[domain.id] || 50}%</span></div>
+                    <Slider value={[thresholds[domain.id] || 50]} onValueChange={([value]) => setThresholds(prev => ({ ...prev, [domain.id]: value }))} min={0} max={100} step={5} className="opacity-75" />
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader><div className="flex items-center gap-2"><ShieldAlert className="h-5 w-5 text-primary" /><CardTitle>Exam Security</CardTitle></div></CardHeader>
+            <CardContent className="space-y-6">
+              {[
+                { label: 'Disable Right-Click', key: 'disableRightClick' },
+                { label: 'Block Copy, Paste & Selection', key: 'disableCopyPaste' },
+                { label: 'Require Fullscreen Mode', key: 'fullscreenRequired' },
+                { label: 'Monitor Window Resizing', key: 'monitorWindowResize' },
+                { label: 'Detect Developer Tools', key: 'detectDevTools' },
+                { label: 'Block Print Screen & Screenshots', key: 'disablePrintScreen' },
+                { label: 'Auto-Submit on Violation', key: 'autoSubmitOnViolation' }
+              ].map((item) => (
+                <div key={item.key} className="flex items-center justify-between pt-4 border-t first:pt-0 first:border-t-0">
+                  <Label>{item.label}</Label>
+                  <Switch checked={(securityConfig as any)[item.key]} onCheckedChange={(checked) => setSecurityConfig(prev => ({ ...prev, [item.key]: checked }))} />
+                </div>
+              ))}
+              <div className="space-y-4 pt-4 border-t">
+                <div className="flex items-center justify-between"><Label>Max Tab Switching Allowed</Label><span className="text-lg font-semibold">{securityConfig.maxTabSwitchWarnings}</span></div>
+                <Slider value={[securityConfig.maxTabSwitchWarnings]} onValueChange={([value]) => setSecurityConfig(prev => ({ ...prev, maxTabSwitchWarnings: value }))} min={1} max={10} step={1} />
+              </div>
+            </CardContent>
+          </Card>
+
+          <div className="flex gap-4">
+            <Button type="button" variant="outline" className="flex-1" onClick={() => navigate('/dashboard/assessments')}>Cancel</Button>
+            <Button type="submit" className="flex-1" disabled={loading}>{loading ? <Loader2 className="animate-spin h-4 w-4" /> : 'Create Assessment'}</Button>
+          </div>
+        </form>
+      </div>
+    </DashboardLayout>
+  );
+}
