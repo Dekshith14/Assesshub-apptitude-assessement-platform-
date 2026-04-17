@@ -17,6 +17,7 @@ import {
   Send,
   UserPlus,
   ShieldAlert,
+  CheckCircle2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -62,6 +63,8 @@ interface Assessment {
   description: string;
   durationMinutes: number;
   instructions: string | null;
+  availableFrom?: string | null;
+  availableUntil?: string | null;
 }
 
 interface Candidate {
@@ -357,6 +360,12 @@ export default function TakeTest() {
 
       setLoading(false);
     } catch (err: any) {
+      if (err.response?.data?.completed) {
+        setTestCompleted(true);
+        setTestResult({ stats: { submissionMode: 'manual' }, alreadyCompleted: true });
+        setLoading(false);
+        return;
+      }
       const message = err.response?.data?.message || err.message || 'Failed to load test';
       setError(message);
       setLoading(false);
@@ -586,14 +595,28 @@ export default function TakeTest() {
 
   if (testCompleted && testResult) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-4">
-        <Card className="max-w-md w-full">
-          <CardContent className="pt-6 text-center">
-            <div className={cn("w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4", testResult.passed ? "bg-success/10" : "bg-destructive/10")}>
-              <Send className={cn("h-8 w-8", testResult.passed ? "text-success" : "text-destructive")} />
+      <div className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-primary/5 via-background to-secondary/5">
+        <Card className="max-w-md w-full animate-in fade-in zoom-in duration-500">
+          <CardContent className="pt-8 text-center">
+            <div className="w-16 h-16 bg-success/10 rounded-full flex items-center justify-center mx-auto mb-6">
+              <CheckCircle2 className="h-8 w-8 text-success" />
             </div>
-            <h2 className="text-2xl font-bold mb-2">Test Submitted!</h2>
-            <p className="text-muted-foreground mb-6">Thank you for completing the assessment.</p>
+            <h2 className="text-2xl font-black mb-2 tracking-tight">Assessment Completed!</h2>
+            <p className="text-muted-foreground mb-8">
+              {testResult.alreadyCompleted 
+                ? "You have already submitted this assessment. Your responses are being reviewed." 
+                : "Thank you for completing the assessment. Your responses have been successfully recorded."}
+            </p>
+            <div className="p-4 bg-muted/50 rounded-xl border border-border/50 text-left space-y-2">
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Status</span>
+                <span className="font-bold text-success">Submitted</span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Completion Method</span>
+                <span className="font-bold capitalize">{testResult?.stats?.submissionMode || 'manual'}</span>
+              </div>
+            </div>
           </CardContent>
         </Card>
       </div>

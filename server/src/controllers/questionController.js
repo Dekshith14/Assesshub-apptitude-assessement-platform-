@@ -187,12 +187,20 @@ export const updateQuestion = async (req, res, next) => {
 
         const updates = {
             domain,
-            domain_id: domainId,
+            domain_id: domainId || undefined, // Treat empty string as undefined to skip update or set to null if needed
             question_text: questionText,
             options,
             correct_answer: correctAnswer,
             difficulty
         };
+
+        // Sync domain slug if only id is provided
+        if (domainId && !domain) {
+            const domainObj = await Domain.findDomainById(domainId);
+            if (domainObj) {
+                updates.domain = domainObj.slug;
+            }
+        }
 
         // Remove undefined fields
         Object.keys(updates).forEach(key => updates[key] === undefined && delete updates[key]);

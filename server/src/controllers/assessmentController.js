@@ -1,6 +1,7 @@
 import * as Assessment from '../models/Assessment.js';
 import * as Question from '../models/Question.js';
 import { query } from '../config/database.js';
+import * as emailService from '../utils/emailService.js';
 
 export const getAssessments = async (req, res, next) => {
     try {
@@ -24,6 +25,8 @@ export const getAssessments = async (req, res, next) => {
                 createdAt: a.created_at,
                 updatedAt: a.updated_at,
                 expiresAt: a.expires_at,
+                availableFrom: a.available_from,
+                availableUntil: a.available_until,
                 securityConfig: a.security_config,
                 instructions: a.instructions,
                 creatorName: a.creator_name, // Frontend requirement
@@ -67,6 +70,8 @@ export const getAssessment = async (req, res, next) => {
                 instructions: assessment.instructions,
                 createdAt: assessment.created_at,
                 updatedAt: assessment.updated_at,
+                availableFrom: assessment.available_from,
+                availableUntil: assessment.available_until,
                 creatorName: assessment.creator_name
             }
         });
@@ -102,7 +107,9 @@ export const createAssessment = async (req, res, next) => {
             securityConfig,
             managerId,
             expiresAt,
-            instructions
+            instructions,
+            req.body.availableFrom,
+            req.body.availableUntil
         );
 
         // Assign questions if provided
@@ -131,6 +138,8 @@ export const createAssessment = async (req, res, next) => {
                 status: assessment.status,
                 expiresAt: assessment.expires_at,
                 instructions: assessment.instructions,
+                availableFrom: assessment.available_from,
+                availableUntil: assessment.available_until,
                 createdAt: assessment.created_at,
                 updatedAt: assessment.updated_at
             }
@@ -145,7 +154,7 @@ export const updateAssessment = async (req, res, next) => {
         const { id } = req.params;
         const { tenantId, roles } = req.auth;
         const isSuperAdmin = roles.includes('SUPER_ADMIN');
-        const { title, description, instructions, durationMinutes, isActive, status, securityConfig, expiresAt } = req.body;
+        const { title, description, instructions, durationMinutes, isActive, status, securityConfig, expiresAt, availableFrom, availableUntil } = req.body;
 
         const updates = {};
         if (title !== undefined) updates.title = title;
@@ -156,6 +165,8 @@ export const updateAssessment = async (req, res, next) => {
         if (status !== undefined) updates.status = status;
         if (securityConfig !== undefined) updates.security_config = securityConfig;
         if (expiresAt !== undefined) updates.expires_at = expiresAt;
+        if (availableFrom !== undefined) updates.available_from = availableFrom;
+        if (availableUntil !== undefined) updates.available_until = availableUntil;
 
         const assessment = await Assessment.updateAssessment(id, isSuperAdmin ? null : tenantId, updates);
 
@@ -180,6 +191,8 @@ export const updateAssessment = async (req, res, next) => {
                 isActive: assessment.is_active,
                 status: assessment.status,
                 instructions: assessment.instructions,
+                availableFrom: assessment.available_from,
+                availableUntil: assessment.available_until,
                 createdAt: assessment.created_at,
                 updatedAt: assessment.updated_at
             }
@@ -273,6 +286,47 @@ export const assignQuestions = async (req, res, next) => {
         res.json({
             success: true,
             message: 'Questions assigned successfully'
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const sendAssessmentEmails = async (req, res, next) => {
+    try {
+        const { id } = req.params;
+        const { emails } = req.body;
+        const { tenantId, roles } = req.auth;
+        const isSuperAdmin = roles.includes('SUPER_ADMIN');
+
+        if (!emails || !Array.isArray(emails) || emails.length === 0) {
+            return res.status(400).json({
+                success: false,
+                message: 'Emails array is required'
+            });
+        }
+
+        const assessment = await Assessment.findAssessmentById(id, isSuperAdmin ? null : tenantId);
+        if (!assessment) {
+            return res.status(404).json({
+                success: false,
+                message: 'Assessment not found or access denied'
+            });
+        }
+
+        // Send emails in background
+        const sendPromises = emails.map(email => 
+            emailService.sendAssessmentLinkEmail(email, assessment.title, assessment.share_token)
+                .catch(err => console.error(`Failed to send assessment email to ${email}:`, err))
+        );
+
+        // We don't await all to prevent blocking, but we can await for initial success if needed
+        // For now, let's just trigger them
+        Promise.all(sendPromises);
+
+        res.json({
+            success: true,
+            message: `Invitation emails sent to ${emails.length} recipients`
         });
     } catch (error) {
         next(error);

@@ -10,7 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Slider } from '@/components/ui/slider';
 import { useToast } from '@/hooks/use-toast';
 import { assessmentsAPI, questionsAPI, domainsAPI } from '@/lib/api';
-import { ArrowLeft, Loader2, Copy, CheckCircle2, ShieldAlert, ChevronDown, LayoutPanelLeft, Clock } from 'lucide-react';
+import { ArrowLeft, Loader2, Copy, CheckCircle2, ShieldAlert, ChevronDown, LayoutPanelLeft, Clock, Calendar } from 'lucide-react';
 import { z } from 'zod';
 import { Switch } from '@/components/ui/switch';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
@@ -65,6 +65,11 @@ export default function CreateAssessment() {
   });
 
   const [deadlineHours, setDeadlineHours] = useState<number | null>(null);
+  const [availabilityMode, setAvailabilityMode] = useState<'anytime' | 'scheduled'>('anytime');
+  const [testDate, setTestDate] = useState('');
+  const [startTime, setStartTime] = useState('');
+  const [endTime, setEndTime] = useState('');
+
   const [loading, setLoading] = useState(false);
   const [created, setCreated] = useState(false);
   const [shareLink, setShareLink] = useState('');
@@ -172,6 +177,18 @@ export default function CreateAssessment() {
         expiresAt = date.toISOString();
       }
 
+      let availableFrom = null;
+      let availableUntil = null;
+
+      if (availabilityMode === 'scheduled' && testDate) {
+        if (startTime) {
+          availableFrom = new Date(`${testDate}T${startTime}`).toISOString();
+        }
+        if (endTime) {
+          availableUntil = new Date(`${testDate}T${endTime}`).toISOString();
+        }
+      }
+
       const response = await assessmentsAPI.create({
         title,
         description: description || null,
@@ -181,6 +198,8 @@ export default function CreateAssessment() {
         securityConfig,
         questionIds,
         expiresAt,
+        availableFrom,
+        availableUntil,
         instructions: instructions || null
       });
 
@@ -286,49 +305,142 @@ export default function CreateAssessment() {
           </Card>
 
           <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <div>
-                  <CardTitle>Assessment Deadline</CardTitle>
-                  <CardDescription>Automatically mark as completed after test duration</CardDescription>
-                </div>
-                <Switch
-                  checked={deadlineHours !== null}
-                  onCheckedChange={(checked) => setDeadlineHours(checked ? 24 : null)}
-                />
-              </div>
+            <CardHeader className="pb-3">
+              <CardTitle>Assessment Availability</CardTitle>
+              <CardDescription>Choose when candidates can take the test</CardDescription>
             </CardHeader>
-            {deadlineHours !== null && (
-              <CardContent className="space-y-4 pt-0">
-                <div className="bg-primary/5 p-4 rounded-lg border border-primary/10 flex items-center gap-3">
-                  <Clock className="h-5 w-5 text-primary" />
-                  <div>
-                    <p className="text-sm font-bold">Automatic Completion Enabled</p>
-                    <p className="text-xs text-muted-foreground">The test will expire and mark itself as completed in {deadlineHours} hours.</p>
+            <CardContent className="space-y-6 pt-0">
+              <div className="flex p-1 bg-muted rounded-lg w-fit mb-4">
+                <Button 
+                  type="button"
+                  variant={availabilityMode === 'anytime' ? 'secondary' : 'ghost'} 
+                  size="sm"
+                  className={cn("h-8 text-xs font-bold", availabilityMode === 'anytime' && "bg-background shadow-sm")}
+                  onClick={() => setAvailabilityMode('anytime')}
+                >
+                  Anytime Access
+                </Button>
+                <Button 
+                  type="button"
+                  variant={availabilityMode === 'scheduled' ? 'secondary' : 'ghost'} 
+                  size="sm"
+                  className={cn("h-8 text-xs font-bold", availabilityMode === 'scheduled' && "bg-background shadow-sm")}
+                  onClick={() => setAvailabilityMode('scheduled')}
+                >
+                  Scheduled Slot
+                </Button>
+              </div>
+
+              {availabilityMode === 'scheduled' ? (
+                <div className="space-y-6 animate-in fade-in slide-in-from-top-2 duration-300">
+                  <div className="bg-primary/5 p-4 rounded-xl border border-primary/10 flex items-center gap-4">
+                    <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center shrink-0">
+                      <Clock className="h-5 w-5 text-primary" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold tracking-tight">Time-Restricted Access</p>
+                      <p className="text-xs text-muted-foreground">The test link will activate at the start time and expire exactly at the end time.</p>
+                    </div>
                   </div>
-                </div>
-                <div className="space-y-4 pt-2">
-                  <div className="flex items-center justify-between">
-                    <Label>Time until expiry</Label>
-                    <span className="text-lg font-semibold">
-                      {deadlineHours < 24 ? `${deadlineHours} hours` :
-                        deadlineHours === 24 ? "1 day" :
-                          `${Math.round(deadlineHours / 24)} days`}
-                    </span>
+
+                  <div className="grid grid-cols-1 gap-6">
+                    <div className="space-y-3">
+                      <Label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground flex items-center gap-2">
+                        <Calendar className="h-3 w-3" />
+                        Testing Date
+                      </Label>
+                      <div className="relative group">
+                        <div className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground group-focus-within:text-primary transition-colors">
+                          <Calendar className="h-4 w-4" />
+                        </div>
+                        <Input 
+                          type="date" 
+                          value={testDate} 
+                          onChange={(e) => setTestDate(e.target.value)}
+                          min={new Date().toISOString().split('T')[0]}
+                          className="pl-10 h-12 bg-muted/30 border-none focus-visible:ring-2 focus-visible:ring-primary/20 font-bold"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="space-y-3">
+                        <Label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground flex items-center gap-2">
+                          <Clock className="h-3 w-3" />
+                          Start Time
+                        </Label>
+                        <Input 
+                          type="time" 
+                          value={startTime} 
+                          onChange={(e) => setStartTime(e.target.value)}
+                          className="h-12 bg-muted/30 border-none focus-visible:ring-2 focus-visible:ring-primary/20 font-bold"
+                        />
+                      </div>
+                      <div className="space-y-3">
+                        <Label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground flex items-center gap-2">
+                          <Clock className="h-3 w-3" />
+                          End Time
+                        </Label>
+                        <Input 
+                          type="time" 
+                          value={endTime} 
+                          onChange={(e) => setEndTime(e.target.value)}
+                          className="h-12 bg-muted/30 border-none focus-visible:ring-2 focus-visible:ring-primary/20 font-bold"
+                        />
+                      </div>
+                    </div>
                   </div>
-                  <Slider
-                    value={[deadlineHours]}
-                    onValueChange={([value]) => setDeadlineHours(value)}
-                    min={1}
-                    max={168}
-                    step={deadlineHours < 24 ? 1 : 24}
-                  />
                   <p className="text-[10px] text-muted-foreground italic">
-                    Maximum deadline is 7 days. Once expired, the test will be marked as 'Completed' and the link will stop working.
+                    Candidates attempting to access the test outside this window will see a 'Not Started' or 'Expired' message.
                   </p>
                 </div>
-              </CardContent>
-            )}
+              ) : (
+                <>
+                  <div className="flex items-center justify-between">
+                    <div className="space-y-0.5">
+                      <Label className="text-sm font-bold">Relative Expiry</Label>
+                      <p className="text-xs text-muted-foreground">Link expires after a certain period from creation</p>
+                    </div>
+                    <Switch
+                      checked={deadlineHours !== null}
+                      onCheckedChange={(checked) => setDeadlineHours(checked ? 24 : null)}
+                    />
+                  </div>
+                  
+                  {deadlineHours !== null && (
+                    <div className="space-y-4 pt-2 animate-in fade-in slide-in-from-top-2 duration-300">
+                      <div className="bg-primary/5 p-4 rounded-lg border border-primary/10 flex items-center gap-3">
+                        <Clock className="h-5 w-5 text-primary" />
+                        <div>
+                          <p className="text-sm font-bold">Automatic Completion Enabled</p>
+                          <p className="text-xs text-muted-foreground">The test will expire and mark itself as completed in {deadlineHours} hours.</p>
+                        </div>
+                      </div>
+                      <div className="space-y-4 pt-2">
+                        <div className="flex items-center justify-between">
+                          <Label>Time until expiry</Label>
+                          <span className="text-lg font-semibold">
+                            {deadlineHours < 24 ? `${deadlineHours} hours` :
+                              deadlineHours === 24 ? "1 day" :
+                                `${Math.round(deadlineHours / 24)} days`}
+                          </span>
+                        </div>
+                        <Slider
+                          value={[deadlineHours]}
+                          onValueChange={([value]) => setDeadlineHours(value)}
+                          min={1}
+                          max={168}
+                          step={deadlineHours < 24 ? 1 : 24}
+                        />
+                        <p className="text-[10px] text-muted-foreground italic">
+                          Maximum deadline is 7 days. Once expired, the test will be marked as 'Completed' and the link will stop working.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </CardContent>
           </Card>
 
           <Card>

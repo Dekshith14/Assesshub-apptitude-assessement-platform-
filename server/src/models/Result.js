@@ -75,10 +75,12 @@ export const findDetailedResponsesByCandidateId = async (candidateId) => {
             q.difficulty,
             r.selected_answer,
             r.answered_at
-         FROM responses r
-         JOIN questions q ON r.question_id = q.id
-         WHERE r.candidate_id = $1
-         ORDER BY r.answered_at ASC`,
+         FROM candidates c
+         JOIN assessment_questions aq ON c.assessment_id = aq.assessment_id
+         JOIN questions q ON aq.question_id = q.id
+         LEFT JOIN responses r ON r.question_id = q.id AND r.candidate_id = c.id
+         WHERE c.id = $1
+         ORDER BY aq.question_order ASC, q.created_at ASC`,
         [candidateId]
     );
     return result.rows;

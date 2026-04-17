@@ -6,8 +6,9 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
 import { testAPI, candidatesAPI } from '@/lib/api';
-import { Clock, FileQuestion, Loader2, AlertCircle, UserPlus, Info } from 'lucide-react';
+import { Clock, FileQuestion, Loader2, AlertCircle, UserPlus, Info, CheckCircle2 } from 'lucide-react';
 import { z } from 'zod';
+import { cn } from '@/lib/utils';
 
 interface Assessment {
   id: string;
@@ -16,6 +17,8 @@ interface Assessment {
   durationMinutes: number;
   questionCount?: number;
   instructions?: string | null;
+  availableFrom?: string | null;
+  availableUntil?: string | null;
 }
 
 const candidateSchema = z.object({
@@ -59,7 +62,9 @@ export default function TestLanding() {
           description: response.data.assessment.description,
           durationMinutes: response.data.assessment.durationMinutes,
           questionCount: response.data.assessment.questionCount || 0,
-          instructions: response.data.assessment.instructions
+          instructions: response.data.assessment.instructions,
+          availableFrom: response.data.assessment.availableFrom,
+          availableUntil: response.data.assessment.availableUntil
         });
       } else {
         // If it's already a candidate token, redirect straight to taking the test
@@ -68,7 +73,16 @@ export default function TestLanding() {
       }
     } catch (err: any) {
       console.error('Error loading assessment:', err);
-      setError(err.message || 'This assessment is not available or has been deactivated.');
+      if (err.response?.status === 403) {
+        setError('not-started');
+        setAssessment(prev => ({ ...prev, availableFrom: err.response.data.availableFrom } as any));
+      } else if (err.response?.status === 410 || err.response?.data?.expired) {
+        setError('expired');
+      } else if (err.response?.status === 400 && err.response?.data?.completed) {
+        setError('completed');
+      } else {
+        setError(err.response?.data?.message || err.message || 'This assessment is not available or has been deactivated.');
+      }
     } finally {
       setLoading(false);
     }
@@ -133,15 +147,50 @@ export default function TestLanding() {
   }
 
   if (error) {
+    const isNotStarted = error === 'not-started';
+    const isExpired = error === 'expired';
+    const isCompleted = error === 'completed';
+
     return (
       <div className="min-h-screen flex items-center justify-center bg-background px-4">
         <Card className="max-w-md w-full">
           <CardContent className="pt-8 text-center">
-            <div className="w-16 h-16 bg-destructive/10 rounded-full flex items-center justify-center mx-auto mb-4">
-              <AlertCircle className="h-8 w-8 text-destructive" />
+            <div className={cn(
+              "w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4",
+              isNotStarted ? "bg-amber-100 text-amber-600" : 
+              isCompleted ? "bg-success/10 text-success" :
+              "bg-destructive/10 text-destructive"
+            )}>
+              {isNotStarted ? <Clock className="h-8 w-8" /> : 
+               isCompleted ? <CheckCircle2 className="h-8 w-8" /> :
+               <AlertCircle className="h-8 w-8" />}
             </div>
-            <h2 className="text-xl font-semibold mb-2">Assessment Unavailable</h2>
-            <p className="text-muted-foreground">{error}</p>
+            <h2 className="text-xl font-semibold mb-2">
+              {isNotStarted ? 'Test Not Started' : 
+               isExpired ? 'Test Expired' : 
+               isCompleted ? 'Assessment Completed' :
+               'Assessment Unavailable'}
+            </h2>
+            <p className="text-muted-foreground">
+              {isNotStarted ? (
+                <>
+                  This test is scheduled to start on {new Date(assessment?.availableFrom!).toLocaleString()}. 
+                  <br />Please return at the scheduled time.
+                </>
+              ) : isExpired ? (
+                'The window for taking this test has closed.'
+              ) : isCompleted ? (
+                'You have already submitted this assessment. Thank you!'
+              ) : error}
+            </p>
+            {!isNotStarted && !isExpired && !isCompleted && (
+               <Button onClick={() => window.location.reload()} variant="outline" className="mt-6">Try Again</Button>
+            )}
+            {isCompleted && (
+              <div className="mt-6 p-4 bg-success/5 rounded-xl border border-success/20">
+                <p className="text-xs text-success font-medium">Your response has been successfully recorded and is under review.</p>
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>

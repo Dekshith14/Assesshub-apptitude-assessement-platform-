@@ -5,13 +5,28 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
+import { Button } from '@/components/ui/button';
 import { format } from 'date-fns';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
+import html2pdf from 'html2pdf.js';
 import { resultsAPI, domainsAPI } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { Loader2, CheckCircle2, XCircle, Clock, PieChart } from 'lucide-react';
+import { 
+  Loader2, 
+  CheckCircle2, 
+  XCircle, 
+  Clock, 
+  PieChart, 
+  Download, 
+  Eye, 
+  ClipboardList, 
+  ShieldAlert, 
+  AlertTriangle,
+  CheckCircle,
+  XCircle as XCircleIcon
+} from 'lucide-react';
 
 interface CandidateDetailProps {
   candidate: {
@@ -74,6 +89,10 @@ export default function CandidateDetailDialog({ candidate, open, onOpenChange }:
   const [domainScores, setDomainScores] = useState<DomainScore[]>([]);
   const [domains, setDomains] = useState<Domain[]>([]);
   const [loading, setLoading] = useState(false);
+  const [detailedResponses, setDetailedResponses] = useState<any[]>([]);
+  const [loadingDetailed, setLoadingDetailed] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const reportRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (open && candidate) {
@@ -83,8 +102,13 @@ export default function CandidateDetailDialog({ candidate, open, onOpenChange }:
       } else if (candidate.status === 'completed') {
         fetchDomainScores();
       }
+
+      if (candidate.status === 'completed') {
+        fetchDetailedResponses();
+      }
     } else {
       setDomainScores([]);
+      setDetailedResponses([]);
     }
   }, [open, candidate]);
 
@@ -141,6 +165,50 @@ export default function CandidateDetailDialog({ candidate, open, onOpenChange }:
     }
   };
 
+  const fetchDetailedResponses = async () => {
+    if (!candidate) return;
+    setLoadingDetailed(true);
+    try {
+      const res = await resultsAPI.getDetailedByCandidate(candidate.id);
+      setDetailedResponses(res.data || []);
+    } catch (error) {
+      console.error('Error fetching detailed responses:', error);
+    } finally {
+      setLoadingDetailed(false);
+    }
+  };
+
+  const downloadPDF = async () => {
+    if (!reportRef.current || !candidate) return;
+
+    try {
+      setDownloading(true);
+      const element = reportRef.current;
+      const fileName = `${candidate.name.replace(/\s+/g, '_')}_Report.pdf`;
+
+      const options = {
+        margin: 10,
+        filename: fileName,
+        image: { type: 'jpeg' as const, quality: 0.98 },
+        html2canvas: { 
+          scale: 2, 
+          useCORS: true,
+          logging: false,
+          letterRendering: true
+        },
+        jsPDF: { unit: 'mm', format: 'a4' as const, orientation: 'portrait' as const },
+        pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+      };
+
+      const worker = html2pdf().set(options).from(element);
+      await worker.save();
+    } catch (error) {
+      console.error('PDF generation error:', error);
+    } finally {
+      setDownloading(false);
+    }
+  };
+
   if (!candidate) return null;
 
   const duration = formatDuration(candidate.started_at || candidate.created_at, candidate.completed_at);
@@ -149,14 +217,29 @@ export default function CandidateDetailDialog({ candidate, open, onOpenChange }:
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg overflow-hidden flex flex-col max-h-[90vh]">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <PieChart className="h-5 w-5 text-primary" />
-            Candidate Performance Details
+          <DialogTitle className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-2">
+              <Eye className="h-5 w-5 text-primary" />
+              Candidate Report: {candidate.name}
+            </div>
+            {candidate.status === 'completed' && (
+              <Button 
+                variant="outline" 
+                size="sm" 
+                className="font-bold flex items-center gap-2 mr-6"
+                onClick={downloadPDF}
+                disabled={downloading || loadingDetailed}
+              >
+                {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                {downloading ? 'Generating...' : 'Download PDF'}
+              </Button>
+            )}
           </DialogTitle>
         </DialogHeader>
 
         <div className="space-y-6 overflow-y-auto pr-2 custom-scrollbar">
-          {/* Candidate Info */}
+          <div ref={reportRef} className="space-y-6 py-2">
+            {/* Candidate Info */}
           <div className="bg-muted/30 p-4 rounded-xl space-y-3">
             <div>
               <h3 className="text-xl font-bold text-foreground">{candidate.name}</h3>
@@ -282,7 +365,103 @@ export default function CandidateDetailDialog({ candidate, open, onOpenChange }:
               </div>
             )}
           </div>
+
+          {/* Question Breakdown */}
+          {candidate.status === 'completed' && (
+            <div className="space-y-4 pt-6 border-t mt-6">
+              <h3 className="text-sm font-bold flex items-center gap-2 mb-4">
+                <div className="h-6 w-6 rounded-full bg-primary/10 flex items-center justify-center">
+                  <ClipboardList className="h-3.5 w-3.5 text-primary" />
+                </div>
+                Question-by-Question Breakdown
+              </h3>
+
+              {loadingDetailed ? (
+                <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
+                  <Loader2 className="h-8 w-8 animate-spin mb-2" />
+                  <p className="text-sm">Loading detailed responses...</p>
+                </div>
+              ) : detailedResponses.length === 0 ? (
+                <div className="text-center py-10 bg-muted/20 rounded-xl border border-dashed">
+                  <p className="text-sm text-muted-foreground">No detailed responses available for this candidate.</p>
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  {detailedResponses.map((item, idx) => (
+                    <Card key={idx} className={cn(
+                      "shadow-none border-l-4",
+                      item.selectedAnswer === item.correctAnswer 
+                        ? "border-l-success bg-success/5" 
+                        : item.selectedAnswer === null 
+                          ? "border-l-muted bg-muted/20" 
+                          : "border-l-destructive bg-destructive/5"
+                    )}>
+                      <CardHeader className="pb-2">
+                        <div className="flex justify-between items-start gap-4">
+                          <div className="flex items-center gap-2">
+                            <span className="text-[10px] font-bold bg-muted-foreground/10 text-muted-foreground px-1.5 py-0.5 rounded uppercase">
+                              Q{idx + 1}
+                            </span>
+                            <span className="text-[10px] font-bold bg-primary/10 text-primary px-1.5 py-0.5 rounded uppercase">
+                              {getDomainName(item.domain)}
+                            </span>
+                          </div>
+                          <Badge variant="outline" className="text-[10px] capitalize">
+                            {item.difficulty}
+                          </Badge>
+                        </div>
+                        <CardTitle className="text-base font-semibold leading-relaxed pt-2">
+                          {item.questionText}
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent className="space-y-3 pt-2">
+                        <div className="grid gap-2">
+                          {item.options.map((option: string, optIdx: number) => (
+                            <div 
+                              key={optIdx} 
+                              className={cn(
+                                "p-3 rounded-lg text-sm border flex items-center justify-between",
+                                optIdx === item.correctAnswer 
+                                  ? "bg-success/10 border-success/30 text-success font-medium" 
+                                  : optIdx === item.selectedAnswer 
+                                    ? "bg-destructive/10 border-destructive/30 text-destructive font-medium" 
+                                    : "bg-background border-border"
+                              )}
+                            >
+                              <div className="flex items-center gap-3">
+                                <span className="w-5 h-5 rounded-full bg-muted flex items-center justify-center text-[10px] font-bold shrink-0">
+                                  {String.fromCharCode(65 + optIdx)}
+                                </span>
+                                {option}
+                              </div>
+                              {optIdx === item.correctAnswer && <CheckCircle className="h-4 w-4 shrink-0" />}
+                              {optIdx === item.selectedAnswer && optIdx !== item.correctAnswer && <XCircleIcon className="h-4 w-4 shrink-0" />}
+                            </div>
+                          ))}
+                        </div>
+                        <div className="pt-2 flex items-center gap-4 text-[11px] font-medium">
+                          {item.selectedAnswer === null ? (
+                            <span className="text-muted-foreground bg-muted/50 px-2 py-0.5 rounded">Unanswered</span>
+                          ) : item.selectedAnswer === item.correctAnswer ? (
+                            <span className="text-success bg-success/10 px-2 py-0.5 rounded flex items-center gap-1">
+                              Correct Answer
+                            </span>
+                          ) : (
+                            <span className="text-destructive bg-destructive/10 px-2 py-0.5 rounded flex items-center gap-1">
+                              Incorrect Answer
+                            </span>
+                          )}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          </div>
         </div>
+
       </DialogContent>
     </Dialog>
   );

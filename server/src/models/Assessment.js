@@ -1,10 +1,10 @@
 import { query, getClient } from '../config/database.js';
 import { DEFAULT_SECURITY_CONFIG } from '../config/security.js';
 
-export const createAssessment = async (userId, tenantId, role, title, description, durationMinutes, questionsConfig, thresholds, securityConfig, managerId = null, expiresAt = null, instructions = null) => {
+export const createAssessment = async (userId, tenantId, role, title, description, durationMinutes, questionsConfig, thresholds, securityConfig, managerId = null, expiresAt = null, instructions = null, availableFrom = null, availableUntil = null) => {
     const result = await query(
-        `INSERT INTO assessments (created_by, tenant_id, created_by_role, title, description, duration_minutes, questions_config, thresholds, security_config, created_by_manager_id, expires_at, instructions)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+        `INSERT INTO assessments (created_by, tenant_id, created_by_role, title, description, duration_minutes, questions_config, thresholds, security_config, created_by_manager_id, expires_at, instructions, available_from, available_until)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
          RETURNING *`,
         [
             userId,
@@ -18,7 +18,9 @@ export const createAssessment = async (userId, tenantId, role, title, descriptio
             JSON.stringify(securityConfig || DEFAULT_SECURITY_CONFIG),
             managerId || userId,
             expiresAt,
-            instructions
+            instructions,
+            availableFrom,
+            availableUntil
         ]
     );
     return result.rows[0];
@@ -158,6 +160,16 @@ export const updateAssessment = async (id, tenantId, updates) => {
     if (updates.expires_at !== undefined) {
         fields.push(`expires_at = $${paramCount++}`);
         values.push(updates.expires_at);
+    }
+
+    if (updates.available_from !== undefined) {
+        fields.push(`available_from = $${paramCount++}`);
+        values.push(updates.available_from);
+    }
+
+    if (updates.available_until !== undefined) {
+        fields.push(`available_until = $${paramCount++}`);
+        values.push(updates.available_until);
     }
 
     if (fields.length === 0) {

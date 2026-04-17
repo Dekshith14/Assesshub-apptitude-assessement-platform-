@@ -151,6 +151,8 @@ export const assessmentsAPI = {
 
     assignQuestions: (id: string, questionIds: string[]) =>
         api.post(`/assessments/${id}/questions`, { questionIds }),
+    sendLink: (id: string, emails: string[]) =>
+        api.post(`/assessments/${id}/send-link`, { emails }),
 };
 
 // Candidates API

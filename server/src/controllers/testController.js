@@ -154,6 +154,28 @@ export const getTestByToken = async (req, res, next) => {
             return res.status(404).json({ success: false, message: 'Assessment not found or inactive' });
         }
 
+        // ── Availability Check ──────────────────────────────────────────────
+        const now = new Date();
+        if (candidateAssessment.available_from && new Date(candidateAssessment.available_from) > now) {
+            return res.status(403).json({
+                success: false,
+                message: 'Test not started yet',
+                notStarted: true,
+                availableFrom: candidateAssessment.available_from
+            });
+        }
+        
+        // available_until takes precedence over legacy expires_at if set
+        const deadline = candidateAssessment.available_until || candidateAssessment.expires_at;
+        if (deadline && new Date(deadline) < now) {
+            return res.status(410).json({
+                success: false,
+                message: 'Test expired',
+                expired: true,
+                availableUntil: deadline
+            });
+        }
+
         // ── Step 4: Fetch raw questions (with correct_answer — server only) ─
         const rawQuestions = await Assessment.getAssessmentQuestions(candidateAssessment.id);
         if (rawQuestions.length === 0) {

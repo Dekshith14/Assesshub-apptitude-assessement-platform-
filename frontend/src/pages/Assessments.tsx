@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import ExpiryStatus from '@/components/ExpiryStatus';
 import { Badge } from '@/components/ui/badge';
@@ -28,8 +30,16 @@ import {
   AlertCircle,
   Shield,
   Layout,
-  Info
+  Info,
+  Mail,
+  Pencil,
+  Save,
+  X
 } from 'lucide-react';
+import { Slider } from '@/components/ui/slider';
+import { Switch } from '@/components/ui/switch';
+import { Label } from '@/components/ui/label';
+import SendLinkDialog from '@/components/assessments/SendLinkDialog';
 import { cn } from '@/lib/utils';
 import {
   Dialog,
@@ -44,7 +54,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Textarea } from '@/components/ui/textarea';
 import { format } from 'date-fns';
 
 interface Assessment {
@@ -65,6 +74,10 @@ interface Assessment {
   creator_email?: string;
   creator_role?: string;
   instructions?: string | null;
+  available_from?: string | null;
+  available_until?: string | null;
+  availableFrom?: string | null;
+  availableUntil?: string | null;
 }
 
 export default function Assessments() {
@@ -79,7 +92,22 @@ export default function Assessments() {
   const [selectedAssessment, setSelectedAssessment] = useState<Assessment | null>(null);
   const [isEditingInstructions, setIsEditingInstructions] = useState(false);
   const [editedInstructions, setEditedInstructions] = useState('');
+  const [isEditingAvailability, setIsEditingAvailability] = useState(false);
+  const [editedAvailability, setEditedAvailability] = useState({
+    from: '',
+    until: ''
+  });
   const [saveLoading, setSaveLoading] = useState(false);
+  const [showSendLinkDialog, setShowSendLinkDialog] = useState(false);
+  const [sendLinkAssessment, setSendLinkAssessment] = useState<{ id: string, title: string } | null>(null);
+
+  // Quick Edit State
+  const [quickEditId, setQuickEditId] = useState<string | null>(null);
+  const [quickEditData, setQuickEditData] = useState<{
+    duration: number;
+    availableFrom: string;
+    availableUntil: string;
+  } | null>(null);
 
   // Memoized fetch function for re-use
   const fetchAssessments = useCallback(async (showLoading = true) => {
@@ -116,7 +144,9 @@ export default function Assessments() {
         creator_name: a.creatorName,
         creator_email: a.creatorEmail,
         creator_role: a.creatorRole,
-        instructions: a.instructions
+        instructions: a.instructions,
+        availableFrom: a.availableFrom,
+        availableUntil: a.availableUntil
       }));
 
       setAssessments(transformedAssessments);
@@ -310,6 +340,13 @@ export default function Assessments() {
                           <Copy className="mr-2 h-4 w-4" />
                           Copy Link
                         </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => {
+                          setSendLinkAssessment({ id: assessment.id, title: assessment.title });
+                          setShowSendLinkDialog(true);
+                        }}>
+                          <Mail className="mr-2 h-4 w-4" />
+                          Send Link
+                        </DropdownMenuItem>
                         <DropdownMenuItem
                           onClick={() => window.open(`/test/${assessment.share_token}`, '_blank')}
                         >
@@ -344,68 +381,185 @@ export default function Assessments() {
                     </DropdownMenu>
                   </div>
                 </CardHeader>
-                <CardContent className="space-y-4 flex-1 flex flex-col">
-                  <div className="grid grid-cols-2 gap-3 pb-2 border-b border-border/50">
-                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <Clock className="h-3.5 w-3.5" />
-                      <span>{assessment.duration_minutes} min</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <ClipboardList className="h-3.5 w-3.5" />
-                      <span>{getTotalQuestions(assessment.questions_config)} questions</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <Users className="h-3.5 w-3.5" />
-                      <span>{assessment.candidate_count} candidates</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <Calendar className="h-3.5 w-3.5" />
-                      <span>{format(new Date(assessment.created_at), 'MMM dd, yyyy')}</span>
-                    </div>
-                  </div>
+                <CardContent className="space-y-4 flex-1 flex flex-col p-5">
+                  {quickEditId === assessment.id ? (
+                    <div className="space-y-4 animate-in fade-in slide-in-from-top-2">
+                       <div className="space-y-2">
+                         <div className="flex items-center justify-between">
+                            <Label className="text-[10px] font-black uppercase text-muted-foreground tracking-widest">Duration</Label>
+                            <span className="text-xs font-bold text-primary">{quickEditData?.duration} min</span>
+                         </div>
+                         <Slider 
+                           value={[quickEditData?.duration || 60]} 
+                           onValueChange={([val]) => setQuickEditData(prev => prev ? { ...prev, duration: val } : null)}
+                           min={15} 
+                           max={180} 
+                           step={5} 
+                           className="py-2"
+                         />
+                       </div>
 
-                  <div className="min-h-[32px] flex items-center">
-                    {assessment.expiresAt ? (
-                      <ExpiryStatus expiryDate={assessment.expiresAt} className="px-2 py-0.5" />
-                    ) : (
-                       <div className="h-1 w-full" />
-                    )}
-                  </div>
+                       <div className="grid grid-cols-1 gap-3 bg-muted/30 p-3 rounded-xl border border-border/50">
+                          <div className="space-y-1.5">
+                            <Label className="text-[10px] font-black uppercase text-muted-foreground flex items-center gap-1 tracking-widest">
+                              <Clock className="h-3 w-3" /> Start Window
+                            </Label>
+                            <Input 
+                              type="datetime-local" 
+                              value={quickEditData?.availableFrom || ''}
+                              onChange={(e) => setQuickEditData(prev => prev ? { ...prev, availableFrom: e.target.value } : null)}
+                              className="h-8 text-[11px] font-bold py-1 px-2 bg-background border-primary/20 focus-visible:ring-primary/20"
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <Label className="text-[10px] font-black uppercase text-muted-foreground flex items-center gap-1 tracking-widest">
+                              <Calendar className="h-3 w-3" /> End Window
+                            </Label>
+                            <Input 
+                              type="datetime-local" 
+                              value={quickEditData?.availableUntil || ''}
+                              onChange={(e) => setQuickEditData(prev => prev ? { ...prev, availableUntil: e.target.value } : null)}
+                              className="h-8 text-[11px] font-bold py-1 px-2 bg-background border-primary/20 focus-visible:ring-primary/20"
+                            />
+                          </div>
+                       </div>
 
-                  <div className="flex items-center justify-between pt-1">
-                    <div className="flex items-center gap-2 group">
-                      <div className="p-1.5 bg-muted rounded-full group-hover:bg-primary/10 transition-colors">
-                        <UserIcon className="h-3.5 w-3.5 text-muted-foreground group-hover:text-primary" />
-                      </div>
-                      <div className="flex flex-col">
-                        <span className="text-[10px] text-muted-foreground font-medium mb-0.5">Created By</span>
-                        <div className="flex flex-col">
-                          <span className="text-sm font-bold leading-tight">{assessment.creator_name || 'System'}</span>
-                          {assessment.creator_email && (
-                            <span className="text-[10px] text-muted-foreground truncate max-w-[150px]">{assessment.creator_email}</span>
-                          )}
+                       <div className="flex gap-2 pt-2">
+                          <Button 
+                            variant="ghost" 
+                            size="sm" 
+                            className="flex-1 h-9 text-xs font-bold rounded-lg"
+                            onClick={() => setQuickEditId(null)}
+                            disabled={saveLoading}
+                          >
+                            <X className="mr-1.5 h-3 w-3" /> Cancel
+                          </Button>
+                          <Button 
+                            size="sm" 
+                            className="flex-1 h-9 text-xs font-bold rounded-lg shadow-sm"
+                            onClick={async () => {
+                              setSaveLoading(true);
+                              try {
+                                const updates = {
+                                  durationMinutes: quickEditData!.duration,
+                                  availableFrom: quickEditData!.availableFrom || null,
+                                  availableUntil: quickEditData!.availableUntil || null
+                                };
+                                await assessmentsAPI.update(assessment.id, updates);
+                                setAssessments(prev => prev.map(a => 
+                                  a.id === assessment.id ? { 
+                                    ...a, 
+                                    ...updates, 
+                                    duration_minutes: updates.durationMinutes, 
+                                    available_from: updates.availableFrom, 
+                                    available_until: updates.availableUntil 
+                                  } : a
+                                ));
+                                toast({ title: 'Assessment updated', description: 'Changes saved successfully.' });
+                                setQuickEditId(null);
+                              } catch (err) {
+                                toast({ title: 'Error', description: 'Failed to update assessment.', variant: 'destructive' });
+                              } finally {
+                                setSaveLoading(false);
+                              }
+                            }}
+                            disabled={saveLoading}
+                          >
+                            {saveLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <><Save className="mr-1.5 h-3 w-3" /> Save Changes</>}
+                          </Button>
+                       </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-4 flex-1 flex flex-col">
+                      <div className="flex items-center gap-3 pb-3 border-b border-border/50">
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground font-bold bg-primary/5 px-2 py-1 rounded-md">
+                          <Clock className="h-3.5 w-3.5 text-primary" />
+                          <span>{assessment.duration_minutes} min limit</span>
+                        </div>
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground font-bold bg-primary/5 px-2 py-1 rounded-md">
+                          <ClipboardList className="h-3.5 w-3.5 text-primary" />
+                          <span>{getTotalQuestions(assessment.questions_config)} questions</span>
                         </div>
                       </div>
-                    </div>
-                  </div>
 
-                  <div className="flex gap-2 pt-2 mt-auto">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="flex-1 font-bold h-9 rounded-lg"
-                      onClick={() => navigate(`/dashboard/assessments/${assessment.id}/results`)}
-                    >
-                      View Results
-                    </Button>
-                    <Button
-                      size="sm"
-                      className="flex-1 font-bold h-9 rounded-lg"
-                      onClick={() => copyShareLink(assessment.share_token)}
-                    >
-                      Copy Link
-                    </Button>
-                  </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="bg-primary/5 p-3 rounded-xl border border-primary/10">
+                          <span className="text-[9px] font-black uppercase text-primary/60 block mb-1 tracking-widest">Activation Window</span>
+                          <div className="text-xs font-black flex items-center gap-1.5 text-primary truncate">
+                            <Clock className="h-3.5 w-3.5 shrink-0" />
+                            {assessment.available_from ? format(new Date(assessment.available_from), 'MMM d, @ HH:mm') : 'Anytime'}
+                          </div>
+                        </div>
+                        <div className="bg-destructive/5 p-3 rounded-xl border border-destructive/10">
+                          <span className="text-[9px] font-black uppercase text-destructive/60 block mb-1 tracking-widest">Expiration Window</span>
+                          <div className="text-xs font-black flex items-center gap-1.5 text-destructive truncate">
+                            <Calendar className="h-3.5 w-3.5 shrink-0" />
+                            {assessment.available_until ? format(new Date(assessment.available_until), 'MMM d, @ HH:mm') : 
+                             (assessment.expiresAt ? format(new Date(assessment.expiresAt), 'MMM d, @ HH:mm') : 'No Limit')}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-1">
+                        <div className="flex items-center gap-2 group">
+                          <div className="w-8 h-8 flex items-center justify-center bg-muted rounded-full group-hover:bg-primary/10 transition-colors">
+                            <UserIcon className="h-4 w-4 text-muted-foreground group-hover:text-primary" />
+                          </div>
+                          <div className="flex flex-col">
+                            <span className="text-[9px] text-muted-foreground font-black uppercase tracking-tighter mb-0.5">Primary Recruiter</span>
+                            <span className="text-sm font-bold leading-tight">{assessment.creator_name || 'System User'}</span>
+                          </div>
+                        </div>
+                        
+                        <Button 
+                          variant="secondary" 
+                          size="sm" 
+                          className="h-8 group px-3 bg-primary/5 hover:bg-primary/10 text-primary border-primary/10 transition-all font-bold"
+                          onClick={() => {
+                            setQuickEditId(assessment.id);
+                            setQuickEditData({
+                              duration: assessment.duration_minutes,
+                              availableFrom: (assessment.available_from || assessment.availableFrom) ? new Date(assessment.available_from || assessment.availableFrom!).toISOString().slice(0, 16) : '',
+                              availableUntil: (assessment.available_until || assessment.availableUntil) ? new Date(assessment.available_until || assessment.availableUntil!).toISOString().slice(0, 16) : (assessment.expiresAt ? new Date(assessment.expiresAt).toISOString().slice(0, 16) : '')
+                            });
+                          }}
+                        >
+                          <Pencil className="h-3.5 w-3.5 mr-1.5 group-hover:rotate-12 transition-transform" />
+                          Quick Update
+                        </Button>
+                      </div>
+
+                      <div className="mt-auto pt-4 flex gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="flex-1 font-bold h-9 rounded-lg hover:bg-primary/5"
+                          onClick={() => navigate(`/dashboard/assessments/${assessment.id}/results`)}
+                        >
+                          View Results
+                        </Button>
+                        <Button
+                          size="sm"
+                          className="flex-1 font-bold h-9 rounded-lg shadow-sm"
+                          onClick={() => copyShareLink(assessment.share_token)}
+                        >
+                          Copy Link
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="default"
+                          className="flex-1 font-bold h-9 rounded-lg shadow-sm"
+                          onClick={() => {
+                            setSendLinkAssessment({ id: assessment.id, title: assessment.title });
+                            setShowSendLinkDialog(true);
+                          }}
+                        >
+                          <Mail className="mr-1.5 h-3.5 w-3.5" />
+                          Email
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             ))}
@@ -444,11 +598,119 @@ export default function Assessments() {
                     {format(new Date(selectedAssessment.created_at), 'MMM dd, yyyy')}
                   </div>
                 </div>
-                {selectedAssessment.expiresAt && (
-                  <div className="space-y-1">
-                    <span className="text-xs text-muted-foreground uppercase font-semibold">Assessment Deadline</span>
-                    <div>
-                      <ExpiryStatus expiryDate={selectedAssessment.expiresAt} />
+              </div>
+              {/* Availability Section */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between border-b pb-2">
+                  <h3 className="text-sm font-bold flex items-center gap-2">
+                    <Calendar className="h-4 w-4 text-primary" />
+                    Availability & Scheduling
+                  </h3>
+                  {!isEditingAvailability ? (
+                    <Button 
+                      variant="ghost" 
+                      size="sm" 
+                      className="h-7 text-xs font-bold text-primary"
+                      onClick={() => {
+                        setIsEditingAvailability(true);
+                        setEditedAvailability({
+                          from: selectedAssessment.availableFrom ? new Date(selectedAssessment.availableFrom).toISOString().slice(0, 16) : '',
+                          until: selectedAssessment.availableUntil ? new Date(selectedAssessment.availableUntil).toISOString().slice(0, 16) : (selectedAssessment.expiresAt ? new Date(selectedAssessment.expiresAt).toISOString().slice(0, 16) : '')
+                        });
+                      }}
+                    >
+                      Edit Slot
+                    </Button>
+                  ) : (
+                    <div className="flex gap-2">
+                      <Button 
+                        variant="ghost" 
+                        size="sm" 
+                        className="h-7 text-xs font-bold"
+                        onClick={() => setIsEditingAvailability(false)}
+                        disabled={saveLoading}
+                      >
+                        Cancel
+                      </Button>
+                      <Button 
+                        size="sm" 
+                        className="h-7 text-xs font-bold"
+                        onClick={async () => {
+                          setSaveLoading(true);
+                          try {
+                            const updates: any = { 
+                              availableFrom: editedAvailability.from || null,
+                              availableUntil: editedAvailability.until || null
+                            };
+                            await assessmentsAPI.update(selectedAssessment.id, updates);
+                            toast({ title: 'Availability updated', description: 'Changes saved successfully.' });
+                            setAssessments(prev => prev.map(a => 
+                              a.id === selectedAssessment.id ? { ...a, ...updates } : a
+                            ));
+                            setSelectedAssessment(prev => prev ? { ...prev, ...updates } : null);
+                            setIsEditingAvailability(false);
+                          } catch (err) {
+                            toast({ title: 'Error', description: 'Failed to save availability settings.', variant: 'destructive' });
+                          } finally {
+                            setSaveLoading(false);
+                          }
+                        }}
+                        disabled={saveLoading}
+                      >
+                        {saveLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Save'}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+
+                {isEditingAvailability ? (
+                  <div className="bg-muted/30 p-4 rounded-xl space-y-4 animate-in fade-in slide-in-from-top-2 duration-200">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <label className="text-[10px] font-black uppercase text-muted-foreground flex items-center gap-2">
+                          <Clock className="h-3 w-3" />
+                          Available From
+                        </label>
+                        <Input 
+                          type="datetime-local" 
+                          value={editedAvailability.from}
+                          onChange={(e) => setEditedAvailability(prev => ({ ...prev, from: e.target.value }))}
+                          className="h-10 text-sm font-bold bg-background border-primary/20"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <label className="text-[10px] font-black uppercase text-muted-foreground flex items-center gap-2">
+                          <Calendar className="h-3 w-3" />
+                          Available Until
+                        </label>
+                        <Input 
+                          type="datetime-local" 
+                          value={editedAvailability.until}
+                          onChange={(e) => setEditedAvailability(prev => ({ ...prev, until: e.target.value }))}
+                          className="h-10 text-sm font-bold bg-background border-primary/20"
+                        />
+                      </div>
+                    </div>
+                    <p className="text-[10px] text-muted-foreground italic px-1">
+                      Start and End window control exactly when the test link becomes active and when it expires.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="bg-primary/5 p-4 rounded-xl border border-primary/10">
+                      <span className="text-[10px] font-black uppercase text-primary/60 block mb-2">Activation Window</span>
+                      <div className="text-sm font-black flex items-center gap-2 text-primary">
+                        <Clock className="h-4 w-4" />
+                        {selectedAssessment.availableFrom ? format(new Date(selectedAssessment.availableFrom), 'MMM dd, yyyy @ HH:mm') : 'Instant / Anytime'}
+                      </div>
+                    </div>
+                    <div className="bg-destructive/5 p-4 rounded-xl border border-destructive/10">
+                      <span className="text-[10px] font-black uppercase text-destructive/60 block mb-2">Expiration Window</span>
+                      <div className="text-sm font-black flex items-center gap-2 text-destructive">
+                        <Calendar className="h-4 w-4" />
+                        {selectedAssessment.availableUntil ? format(new Date(selectedAssessment.availableUntil), 'MMM dd, yyyy @ HH:mm') : 
+                         (selectedAssessment.expiresAt ? format(new Date(selectedAssessment.expiresAt), 'MMM dd, yyyy @ HH:mm') : 'Indefinite')}
+                      </div>
                     </div>
                   </div>
                 )}
@@ -632,6 +894,12 @@ export default function Assessments() {
           )}
         </DialogContent>
       </Dialog>
+      <SendLinkDialog 
+        assessmentId={sendLinkAssessment?.id || null} 
+        assessmentTitle={sendLinkAssessment?.title || null} 
+        open={showSendLinkDialog} 
+        onOpenChange={setShowSendLinkDialog} 
+      />
     </DashboardLayout>
   );
 }

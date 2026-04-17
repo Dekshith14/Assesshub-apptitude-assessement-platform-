@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+// Assessment Results Page
+import { useEffect, useState, useRef } from 'react';
+import html2pdf from 'html2pdf.js';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import DashboardLayout from '@/components/layout/DashboardLayout';
@@ -91,6 +93,8 @@ export default function AssessmentResults() {
   const [detailedResponses, setDetailedResponses] = useState<DetailedResponse[]>([]);
   const [loadingDetailed, setLoadingDetailed] = useState(false);
   const [showResultDialog, setShowResultDialog] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const reportRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!authLoading && !user) navigate('/auth');
@@ -221,6 +225,48 @@ export default function AssessmentResults() {
       description: 'The results are being downloaded as a CSV file',
     });
   };
+
+  const downloadPDF = async () => {
+    if (!reportRef.current || !selectedCandidate) return;
+
+    try {
+      setDownloading(true);
+      const element = reportRef.current;
+      const fileName = `${selectedCandidate.name.replace(/\s+/g, '_')}_Report.pdf`;
+
+      const options = {
+        margin: 10,
+        filename: fileName,
+        image: { type: 'jpeg' as const, quality: 0.98 },
+        html2canvas: { 
+          scale: 2, 
+          useCORS: true,
+          logging: false,
+          letterRendering: true
+        },
+        jsPDF: { unit: 'mm', format: 'a4' as const, orientation: 'portrait' as const },
+        pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+      };
+
+      const worker = html2pdf().set(options).from(element);
+      await worker.save();
+      
+      toast({
+        title: 'Report Downloaded',
+        description: 'The candidate report has been saved as a PDF.',
+      });
+    } catch (error) {
+      console.error('PDF generation error:', error);
+      toast({
+        title: 'Download Failed',
+        description: 'Failed to generate PDF report. Please try again.',
+        variant: 'destructive',
+      });
+    } finally {
+      setDownloading(false);
+    }
+  };
+
 
   const getDomainName = (key: string) => {
     const domain = domains.find(d => d.id === key || d.slug === key);
@@ -490,14 +536,26 @@ export default function AssessmentResults() {
       <Dialog open={showResultDialog} onOpenChange={setShowResultDialog}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-2xl">
-              <Eye className="h-6 w-6 text-primary" />
-              Candidate Report: {selectedCandidate?.name}
+            <DialogTitle className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-2 text-2xl">
+                <Eye className="h-6 w-6 text-primary" />
+                Candidate Report: {selectedCandidate?.name}
+              </div>
+              <Button 
+                variant="outline" 
+                size="sm" 
+                className="font-bold flex items-center gap-2"
+                onClick={downloadPDF}
+                disabled={downloading || loadingDetailed}
+              >
+                {downloading ? <Loader2 className="h-4 w-4 animate-spin font-bold" /> : <Download className="h-4 w-4" />}
+                {downloading ? 'Generating...' : 'Download PDF'}
+              </Button>
             </DialogTitle>
           </DialogHeader>
 
           {selectedCandidate && (
-            <div className="space-y-8 py-4">
+            <div className="space-y-8 py-4" ref={reportRef}>
               {/* Header Info */}
               <div className="flex flex-col sm:flex-row justify-between gap-6 p-4 bg-muted/30 rounded-2xl border border-border/50">
                 <div className="space-y-1">
@@ -683,7 +741,7 @@ export default function AssessmentResults() {
                           </div>
                           <div className="pt-2 flex items-center gap-4 text-[11px] font-medium">
                             {item.selectedAnswer === null ? (
-                              <span className="text-muted-foreground bg-muted/50 px-2 py-0.5 rounded">Not Answered</span>
+                              <span className="text-muted-foreground bg-muted/50 px-2 py-0.5 rounded">Unanswered</span>
                             ) : item.selectedAnswer === item.correctAnswer ? (
                               <span className="text-success bg-success/10 px-2 py-0.5 rounded flex items-center gap-1">
                                 Correct Answer

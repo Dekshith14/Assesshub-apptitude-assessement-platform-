@@ -94,5 +94,35 @@ export const sendCredentialsEmail = async (email, temporaryPassword) => {
     return transporter.sendMail(mailOptions);
 };
 
+export const sendAssessmentLinkEmail = async (email, assessmentTitle, shareToken) => {
+    const assessmentLink = `${process.env.FRONTEND_URL}/test/${shareToken}`;
+
+    const mailOptions = {
+        from: `"XeSkillz" <${process.env.SMTP_USER}>`,
+        to: email,
+        subject: `Assessment Invite: ${assessmentTitle} - XeSkillz`,
+        html: `
+            <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #eee; border-radius: 8px;">
+                <div style="text-align: center; margin-bottom: 20px;">
+                    <h2 style="color: #6d28d9; margin: 0;">XeSkillz Assessment</h2>
+                </div>
+                <p>Hello,</p>
+                <p>You have been invited to take the <strong>${assessmentTitle}</strong> assessment on XeSkillz.</p>
+                <div style="background-color: #f3f4f6; padding: 20px; border-radius: 8px; margin: 20px 0; text-align: center;">
+                    <p style="margin: 0 0 15px 0; color: #4b5563;">Click the button below to start your test:</p>
+                    <a href="${assessmentLink}" style="background-color: #6d28d9; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">Start Assessment</a>
+                </div>
+                <p>If the button above doesn't work, copy and paste the following link into your browser:</p>
+                <p style="word-break: break-all; color: #6d28d9;">${assessmentLink}</p>
+                <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;">
+                <p style="font-size: 12px; color: #666; text-align: center;">This is an automated message from XeSkillz. Please do not reply to this email.</p>
+            </div>
+        `,
+    };
+
+    return transporter.sendMail(mailOptions);
+};
+
+
 
 

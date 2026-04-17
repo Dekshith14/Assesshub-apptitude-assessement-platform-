@@ -274,8 +274,6 @@ export const updateQuestion = async (id, tenantId, updates) => {
 
     if (fields.length === 0) return null;
 
-    fields.push(`updated_at = NOW()`);
-
     let queryText = `UPDATE questions SET ${fields.join(', ')} WHERE id = $${paramCount++}`;
     values.push(id);
 
