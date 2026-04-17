@@ -76,8 +76,6 @@ interface Assessment {
   instructions?: string | null;
   available_from?: string | null;
   available_until?: string | null;
-  availableFrom?: string | null;
-  availableUntil?: string | null;
 }
 
 export default function Assessments() {
@@ -145,8 +143,8 @@ export default function Assessments() {
         creator_email: a.creatorEmail,
         creator_role: a.creatorRole,
         instructions: a.instructions,
-        availableFrom: a.availableFrom,
-        availableUntil: a.availableUntil
+        available_from: a.availableFrom,
+        available_until: a.availableUntil
       }));
 
       setAssessments(transformedAssessments);
@@ -449,7 +447,6 @@ export default function Assessments() {
                                 setAssessments(prev => prev.map(a => 
                                   a.id === assessment.id ? { 
                                     ...a, 
-                                    ...updates, 
                                     duration_minutes: updates.durationMinutes, 
                                     available_from: updates.availableFrom, 
                                     available_until: updates.availableUntil 
@@ -519,8 +516,8 @@ export default function Assessments() {
                             setQuickEditId(assessment.id);
                             setQuickEditData({
                               duration: assessment.duration_minutes,
-                              availableFrom: (assessment.available_from || assessment.availableFrom) ? new Date(assessment.available_from || assessment.availableFrom!).toISOString().slice(0, 16) : '',
-                              availableUntil: (assessment.available_until || assessment.availableUntil) ? new Date(assessment.available_until || assessment.availableUntil!).toISOString().slice(0, 16) : (assessment.expiresAt ? new Date(assessment.expiresAt).toISOString().slice(0, 16) : '')
+                              availableFrom: assessment.available_from ? new Date(assessment.available_from).toISOString().slice(0, 16) : '',
+                              availableUntil: assessment.available_until ? new Date(assessment.available_until).toISOString().slice(0, 16) : (assessment.expiresAt ? new Date(assessment.expiresAt).toISOString().slice(0, 16) : '')
                             });
                           }}
                         >
@@ -614,8 +611,8 @@ export default function Assessments() {
                       onClick={() => {
                         setIsEditingAvailability(true);
                         setEditedAvailability({
-                          from: selectedAssessment.availableFrom ? new Date(selectedAssessment.availableFrom).toISOString().slice(0, 16) : '',
-                          until: selectedAssessment.availableUntil ? new Date(selectedAssessment.availableUntil).toISOString().slice(0, 16) : (selectedAssessment.expiresAt ? new Date(selectedAssessment.expiresAt).toISOString().slice(0, 16) : '')
+                          from: selectedAssessment.available_from ? new Date(selectedAssessment.available_from).toISOString().slice(0, 16) : '',
+                          until: selectedAssessment.available_until ? new Date(selectedAssessment.available_until).toISOString().slice(0, 16) : (selectedAssessment.expiresAt ? new Date(selectedAssessment.expiresAt).toISOString().slice(0, 16) : '')
                         });
                       }}
                     >
@@ -701,14 +698,14 @@ export default function Assessments() {
                       <span className="text-[10px] font-black uppercase text-primary/60 block mb-2">Activation Window</span>
                       <div className="text-sm font-black flex items-center gap-2 text-primary">
                         <Clock className="h-4 w-4" />
-                        {selectedAssessment.availableFrom ? format(new Date(selectedAssessment.availableFrom), 'MMM dd, yyyy @ HH:mm') : 'Instant / Anytime'}
+                        {selectedAssessment.available_from ? format(new Date(selectedAssessment.available_from), 'MMM dd, yyyy @ HH:mm') : 'Instant / Anytime'}
                       </div>
                     </div>
                     <div className="bg-destructive/5 p-4 rounded-xl border border-destructive/10">
                       <span className="text-[10px] font-black uppercase text-destructive/60 block mb-2">Expiration Window</span>
                       <div className="text-sm font-black flex items-center gap-2 text-destructive">
                         <Calendar className="h-4 w-4" />
-                        {selectedAssessment.availableUntil ? format(new Date(selectedAssessment.availableUntil), 'MMM dd, yyyy @ HH:mm') : 
+                        {selectedAssessment.available_until ? format(new Date(selectedAssessment.available_until), 'MMM dd, yyyy @ HH:mm') : 
                          (selectedAssessment.expiresAt ? format(new Date(selectedAssessment.expiresAt), 'MMM dd, yyyy @ HH:mm') : 'Indefinite')}
                       </div>
                     </div>

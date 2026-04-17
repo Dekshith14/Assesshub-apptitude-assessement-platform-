@@ -23,7 +23,7 @@ import {
 } from '@/components/ui/table';
 import { useToast } from '@/hooks/use-toast';
 import { candidatesAPI, assessmentsAPI, resultsAPI } from '@/lib/api';
-import { Search, Users, Loader2, Download, Eye, Trash2 } from 'lucide-react';
+import { Search, Users, Loader2, Download, Eye, Trash2, ArrowUpDown } from 'lucide-react';
 import { format } from 'date-fns';
 import {
   AlertDialog,
@@ -230,17 +230,32 @@ export default function Candidates() {
     if (!sortConfig) return 0;
     const { key, direction } = sortConfig;
     
-    let aValue: any = a[key as keyof Candidate];
-    let bValue: any = b[key as keyof Candidate];
-    
+    let aValue: any;
+    let bValue: any;
+
     if (key === 'score') {
       aValue = a.result?.overall_score ?? -1;
       bValue = b.result?.overall_score ?? -1;
+    } else if (key === 'name') {
+      aValue = a.name.toLowerCase();
+      bValue = b.name.toLowerCase();
+    } else if (key === 'assessment_title') {
+      aValue = a.assessment_title.toLowerCase();
+      bValue = b.assessment_title.toLowerCase();
+    } else if (key === 'created_at') {
+      aValue = new Date(a.created_at).getTime();
+      bValue = new Date(b.created_at).getTime();
+    } else {
+      aValue = (a as any)[key];
+      bValue = (b as any)[key];
     }
 
+    if (aValue === bValue) return 0;
+    if (aValue === null || aValue === undefined) return 1;
+    if (bValue === null || bValue === undefined) return -1;
+
     if (aValue < bValue) return direction === 'asc' ? -1 : 1;
-    if (aValue > bValue) return direction === 'asc' ? 1 : -1;
-    return 0;
+    return direction === 'asc' ? 1 : -1;
   });
 
   const requestSort = (key: string) => {
@@ -378,13 +393,41 @@ export default function Candidates() {
             ) : (
               <Table>
                 <TableHeader>
-                  <TableRow>
-                    <TableHead onClick={() => requestSort('name')} className="cursor-pointer hover:bg-muted/50">Candidate</TableHead>
-                    <TableHead onClick={() => requestSort('assessment_title')} className="cursor-pointer hover:bg-muted/50">Assessment</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead onClick={() => requestSort('score')} className="cursor-pointer hover:bg-muted/50">Result</TableHead>
-                    <TableHead onClick={() => requestSort('created_at')} className="cursor-pointer hover:bg-muted/50">Date</TableHead>
-                    <TableHead className="w-20">Actions</TableHead>
+                  <TableRow className="bg-muted/50">
+                    <TableHead 
+                      onClick={() => requestSort('name')} 
+                      className="cursor-pointer hover:text-primary transition-colors py-4"
+                    >
+                      <div className="flex items-center gap-2">
+                        Candidate {sortConfig?.key === 'name' && <ArrowUpDown className="h-3 w-3" />}
+                      </div>
+                    </TableHead>
+                    <TableHead 
+                      onClick={() => requestSort('assessment_title')} 
+                      className="cursor-pointer hover:text-primary transition-colors py-4"
+                    >
+                      <div className="flex items-center gap-2">
+                        Assessment {sortConfig?.key === 'assessment_title' && <ArrowUpDown className="h-3 w-3" />}
+                      </div>
+                    </TableHead>
+                    <TableHead className="py-4">Status</TableHead>
+                    <TableHead 
+                      onClick={() => requestSort('score')} 
+                      className="cursor-pointer hover:text-primary transition-colors py-4"
+                    >
+                      <div className="flex items-center gap-2">
+                        Result {sortConfig?.key === 'score' && <ArrowUpDown className="h-3 w-3" />}
+                      </div>
+                    </TableHead>
+                    <TableHead 
+                      onClick={() => requestSort('created_at')} 
+                      className="cursor-pointer hover:text-primary transition-colors py-4"
+                    >
+                      <div className="flex items-center gap-2">
+                        Date {sortConfig?.key === 'created_at' && <ArrowUpDown className="h-3 w-3" />}
+                      </div>
+                    </TableHead>
+                    <TableHead className="w-20 py-4">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>

@@ -38,11 +38,16 @@ import {
   AlertTriangle,
   ClipboardList,
   CheckCircle,
-  XCircle as XCircleIcon
+  XCircle as XCircleIcon,
+  Mail,
+  ArrowUpDown,
+  Search,
 } from 'lucide-react';
 import { Progress } from '@/components/ui/progress';
+import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { assessmentsAPI, candidatesAPI, resultsAPI, domainsAPI } from '@/lib/api';
+import { format } from 'date-fns';
 
 interface DetailedResponse {
   questionText: string;
@@ -94,11 +99,45 @@ export default function AssessmentResults() {
   const [loadingDetailed, setLoadingDetailed] = useState(false);
   const [showResultDialog, setShowResultDialog] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [sortConfig, setSortConfig] = useState<{ key: keyof CandidateResult; direction: 'asc' | 'desc' }>({ key: 'name', direction: 'asc' });
   const reportRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!authLoading && !user) navigate('/auth');
-  }, [user, authLoading, navigate]);
+  }, [id, user, authLoading, navigate, toast]);
+
+  const handleSort = (key: keyof CandidateResult) => {
+    setSortConfig(prev => ({
+      key,
+      direction: prev.key === key && prev.direction === 'asc' ? 'desc' : 'asc'
+    }));
+  };
+
+  const getDomainName = (key: string) => {
+    const domain = domains.find(d => d.id === key || d.slug === key);
+    if (domain) return domain.name;
+    return key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+  };
+
+  const activeDomains = Array.from(new Set(
+    candidates.flatMap(c => c.domainScores ? Object.keys(c.domainScores) : [])
+  ));
+
+  const filteredAndSortedCandidates = candidates
+    .filter(c => 
+      c.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
+      c.email.toLowerCase().includes(searchTerm.toLowerCase())
+    )
+    .sort((a, b) => {
+      const { key, direction } = sortConfig;
+      const aValue = a[key] ?? '';
+      const bValue = b[key] ?? '';
+
+      if (aValue === bValue) return 0;
+      if (aValue < bValue) return direction === 'asc' ? -1 : 1;
+      return direction === 'asc' ? 1 : -1;
+    });
 
   useEffect(() => {
     if (selectedCandidate && showResultDialog) {
@@ -267,31 +306,6 @@ export default function AssessmentResults() {
     }
   };
 
-
-  const getDomainName = (key: string) => {
-    const domain = domains.find(d => d.id === key || d.slug === key);
-    if (domain) return domain.name;
-    return key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
-  };
-
-  const activeDomains = Array.from(new Set(
-    candidates.flatMap(c => c.domainScores ? Object.keys(c.domainScores) : [])
-  ));
-
-  const completedCount = candidates.filter((c) => c.status === 'completed').length;
-  const passedCount = candidates.filter((c) => c.passed === true).length;
-  const scoredCandidates = candidates
-    .map(c => ({ ...c, numericScore: parseFloat(c.overallScore as any) }))
-    .filter(c => !isNaN(c.numericScore) && c.overallScore !== null);
-
-  const avgScore =
-    scoredCandidates.length > 0
-      ? Math.round(
-        scoredCandidates.reduce((sum, c) => sum + c.numericScore, 0) /
-        scoredCandidates.length
-      )
-      : 0;
-
   if (authLoading || !user) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -330,88 +344,86 @@ export default function AssessmentResults() {
           </div>
         ) : (
           <>
-            {/* Summary Cards */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <Card>
-                <CardContent className="pt-6">
-                  <div className="flex items-center gap-3">
-                    <Users className="h-5 w-5 text-muted-foreground" />
-                    <div>
-                      <p className="text-sm text-muted-foreground">Total Candidates</p>
-                      <p className="text-2xl font-bold">{candidates.length}</p>
-                    </div>
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+              <Card className="md:col-span-3">
+                <CardContent className="p-4 flex items-center gap-4">
+                  <div className="relative flex-1">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input 
+                      placeholder="Search candidates by name or email..." 
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      className="pl-10 h-10"
+                    />
+                  </div>
+                  <div className="text-xs text-muted-foreground font-medium">
+                    Showing {filteredAndSortedCandidates.length} of {candidates.length} candidates
                   </div>
                 </CardContent>
               </Card>
               <Card>
-                <CardContent className="pt-6">
-                  <div className="flex items-center gap-3">
-                    <CheckCircle2 className="h-5 w-5 text-success" />
-                    <div>
-                      <p className="text-sm text-muted-foreground">Completed</p>
-                      <p className="text-2xl font-bold">{completedCount}</p>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="pt-6">
-                  <div className="flex items-center gap-3">
-                    <Trophy className="h-5 w-5 text-warning" />
-                    <div>
-                      <p className="text-sm text-muted-foreground">Passed</p>
-                      <p className="text-2xl font-bold">{passedCount}</p>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="pt-6">
-                  <div className="flex items-center gap-3">
-                    <Clock className="h-5 w-5 text-primary" />
-                    <div>
-                      <p className="text-sm text-muted-foreground">Avg Score</p>
-                      <p className="text-2xl font-bold">{avgScore}%</p>
-                    </div>
-                  </div>
+                <CardContent className="p-4 flex flex-col justify-center items-center h-full">
+                  <p className="text-xs text-muted-foreground uppercase font-bold tracking-widest mb-1">Average Score</p>
+                  <p className="text-2xl font-black text-primary">
+                    {candidates.filter(c => c.status === 'completed').length > 0 
+                      ? Math.round(candidates.reduce((sum, c) => sum + (c.overallScore || 0), 0) / candidates.filter(c => c.status === 'completed').length)
+                      : 0}%
+                  </p>
                 </CardContent>
               </Card>
             </div>
 
-            {/* Results Table */}
-            {candidates.length === 0 ? (
-              <Card>
-                <CardContent className="py-12 text-center">
-                  <Users className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                  <h3 className="text-lg font-semibold mb-2">No candidates yet</h3>
-                  <p className="text-muted-foreground">Share the assessment link to get candidates</p>
-                </CardContent>
-              </Card>
-            ) : (
-              <Card>
-                <CardContent className="p-0">
-                  <Table>
-                    <TableHeader>
+            <Card>
+              <CardHeader className="pb-0">
+                <CardTitle>Candidates Detail List</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="cursor-pointer hover:text-primary transition-colors group" onClick={() => handleSort('name')}>
+                        <div className="flex items-center gap-2">
+                          Candidate {sortConfig.key === 'name' && <ArrowUpDown className="h-3 w-3" />}
+                        </div>
+                      </TableHead>
+                      <TableHead className="cursor-pointer hover:text-primary transition-colors" onClick={() => handleSort('status')}>
+                        <div className="flex items-center gap-2">
+                          Status {sortConfig.key === 'status' && <ArrowUpDown className="h-3 w-3" />}
+                        </div>
+                      </TableHead>
+                      <TableHead className="cursor-pointer hover:text-primary transition-colors" onClick={() => handleSort('overallScore')}>
+                        <div className="flex items-center gap-2">
+                          Score {sortConfig.key === 'overallScore' && <ArrowUpDown className="h-3 w-3" />}
+                        </div>
+                      </TableHead>
+                      {activeDomains.map((domain) => (
+                        <TableHead key={domain} className="hidden lg:table-cell">
+                          {getDomainName(domain)}
+                        </TableHead>
+                      ))}
+                      <TableHead className="cursor-pointer hover:text-primary transition-colors" onClick={() => handleSort('completedAt')}>
+                        <div className="flex items-center gap-2">
+                          Completed {sortConfig.key === 'completedAt' && <ArrowUpDown className="h-3 w-3" />}
+                        </div>
+                      </TableHead>
+                      <TableHead>Result</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredAndSortedCandidates.length === 0 ? (
                       <TableRow>
-                        <TableHead>Candidate</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead>Overall Score</TableHead>
-                        {activeDomains.map((domain) => (
-                          <TableHead key={domain} className="hidden lg:table-cell">
-                            {getDomainName(domain)}
-                          </TableHead>
-                        ))}
-                        <TableHead>Result</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
+                        <TableCell colSpan={7 + activeDomains.length} className="text-center py-8 text-muted-foreground">
+                          No candidates found matching your criteria.
+                        </TableCell>
                       </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {candidates.map((candidate) => (
-                        <TableRow key={candidate.id}>
+                    ) : (
+                      filteredAndSortedCandidates.map((candidate) => (
+                        <TableRow key={candidate.id} className="group hover:bg-muted/50 transition-colors">
                           <TableCell>
                             <div>
-                              <p className="font-medium">{candidate.name}</p>
-                              <p className="text-sm text-muted-foreground">{candidate.email}</p>
+                              <p className="font-semibold">{candidate.name}</p>
+                              <p className="text-xs text-muted-foreground">{candidate.email}</p>
                             </div>
                           </TableCell>
                           <TableCell>
@@ -423,11 +435,12 @@ export default function AssessmentResults() {
                                     ? 'secondary'
                                     : 'outline'
                               }
-                              className={
+                              className={cn(
+                                "capitalize text-[10px] font-bold py-0 h-5 px-2",
                                 candidate.status === 'completed' && candidate.submissionMode === 'auto'
                                   ? "bg-amber-500 hover:bg-amber-600 text-white"
-                                  : "capitalize"
-                              }
+                                  : ""
+                              )}
                             >
                               {candidate.status === 'completed' && candidate.submissionMode === 'auto'
                                 ? 'Auto-Completed'
@@ -436,23 +449,16 @@ export default function AssessmentResults() {
                           </TableCell>
                           <TableCell>
                             {candidate.overallScore !== null ? (
-                              <div className="flex flex-col gap-1.5 min-w-[140px]">
-                                <div className="flex items-center gap-3">
-                                  <Progress value={candidate.overallScore} className="h-2 flex-1" />
-                                  <span className="text-sm font-bold w-12 text-right">
+                              <div className="flex flex-col gap-1.5 min-w-[120px]">
+                                <div className="flex items-center gap-2">
+                                  <Progress value={candidate.overallScore} className="h-1.5 flex-1" />
+                                  <span className="text-xs font-black w-8">
                                     {candidate.overallScore}%
                                   </span>
                                 </div>
-                                <div className="flex justify-between text-[11px] font-medium text-muted-foreground px-0.5">
-                                  <span className="flex items-center gap-1">
-                                    <span className="text-success font-bold">{candidate.correctAnswers}</span> Correct
-                                  </span>
-                                  <span>/</span>
-                                  <span>{candidate.totalQuestions} Total</span>
-                                </div>
                               </div>
                             ) : (
-                              <span className="text-sm text-muted-foreground">—</span>
+                              <span className="text-xs text-muted-foreground">—</span>
                             )}
                           </TableCell>
                           {activeDomains.map((domain) => {
@@ -460,59 +466,46 @@ export default function AssessmentResults() {
                             if (scoreData === undefined || scoreData === null) {
                               return (
                                 <TableCell key={domain} className="hidden lg:table-cell">
-                                  <span className="text-sm text-muted-foreground">—</span>
+                                  <span className="text-xs text-muted-foreground">—</span>
                                 </TableCell>
                               );
                             }
-
-                            // Handle both new Object format {correct, total, percentage} and old Number format
                             const isObject = typeof scoreData === 'object';
                             const percentage = isObject ? (scoreData as any).percentage : scoreData;
-                            const correct = isObject ? (scoreData as any).correct : null;
-                            const total = isObject ? (scoreData as any).total : null;
-
                             return (
                               <TableCell key={domain} className="hidden lg:table-cell">
-                                <div className="flex flex-col gap-1">
-                                  <span className="text-sm font-semibold">{percentage}%</span>
-                                  {isObject && (
-                                    <span className="text-[10px] text-muted-foreground">
-                                      {correct} / {total} correct
-                                    </span>
-                                  )}
-                                </div>
+                                <span className="text-xs font-bold text-primary">{percentage}%</span>
                               </TableCell>
                             );
                           })}
                           <TableCell>
+                            <span className="text-xs font-medium">
+                              {candidate.completedAt ? format(new Date(candidate.completedAt), 'MMM dd, HH:mm') : '—'}
+                            </span>
+                          </TableCell>
+                          <TableCell>
                             {candidate.passed !== null ? (
                               candidate.passed ? (
-                                <Badge className="bg-success/10 text-success border-success/30">
-                                  <CheckCircle2 className="mr-1 h-3 w-3" />
-                                  Passed
-                                </Badge>
+                                <Badge className="bg-success text-white text-[10px] font-bold h-5 px-2">PASSED</Badge>
                               ) : (
-                                <Badge variant="destructive" className="bg-destructive/10 text-destructive border-destructive/30">
-                                  <XCircle className="mr-1 h-3 w-3" />
-                                  Failed
-                                </Badge>
+                                <Badge variant="destructive" className="text-[10px] font-bold h-5 px-2 uppercase">Failed</Badge>
                               )
                             ) : (
-                              <span className="text-sm text-muted-foreground">—</span>
+                              <span className="text-xs text-muted-foreground">—</span>
                             )}
                           </TableCell>
                           <TableCell className="text-right">
                             <div className="flex items-center justify-end gap-2">
                               {candidate.tabSwitchCount !== null && candidate.tabSwitchCount > 0 && (
-                                <Badge variant="outline" className="border-destructive/40 bg-destructive/5 text-destructive font-bold h-7 px-2">
-                                  <ShieldAlert className="h-3 w-3 mr-1" />
+                                <Badge variant="outline" className="border-destructive/40 bg-destructive/5 text-destructive font-bold h-6 px-1.5 text-[9px]">
+                                  <ShieldAlert className="h-2.5 w-2.5 mr-1" />
                                   {candidate.tabSwitchCount}
                                 </Badge>
                               )}
                               <Button
                                 variant="outline"
                                 size="sm"
-                                className="h-8 w-8 p-0"
+                                className="h-8 w-8 p-0 hover:bg-primary/5 hover:text-primary transition-colors"
                                 onClick={() => {
                                   setSelectedCandidate(candidate);
                                   setShowResultDialog(true);
@@ -523,12 +516,12 @@ export default function AssessmentResults() {
                             </div>
                           </TableCell>
                         </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </CardContent>
-              </Card>
-            )}
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
           </>
         )}
       </div>
@@ -552,6 +545,9 @@ export default function AssessmentResults() {
                 {downloading ? 'Generating...' : 'Download PDF'}
               </Button>
             </DialogTitle>
+            <DialogDescription>
+              Detailed performance metrics for candidate evaluation.
+            </DialogDescription>
           </DialogHeader>
 
           {selectedCandidate && (
@@ -630,7 +626,6 @@ export default function AssessmentResults() {
                     <h4 className="text-sm font-bold text-destructive">Security Alert: Tab Switching Detected</h4>
                     <p className="text-xs text-destructive/80 mt-1 leading-relaxed">
                       This candidate attempted to switch browser tabs or windows **{selectedCandidate.tabSwitchCount} times** during the assessment.
-                      Frequent tab-switching is a strong indicator of external resource lookups. Use discretion when evaluating the authenticity of the "Correct" answers.
                     </p>
                   </div>
                 </div>
@@ -739,19 +734,6 @@ export default function AssessmentResults() {
                               </div>
                             ))}
                           </div>
-                          <div className="pt-2 flex items-center gap-4 text-[11px] font-medium">
-                            {item.selectedAnswer === null ? (
-                              <span className="text-muted-foreground bg-muted/50 px-2 py-0.5 rounded">Unanswered</span>
-                            ) : item.selectedAnswer === item.correctAnswer ? (
-                              <span className="text-success bg-success/10 px-2 py-0.5 rounded flex items-center gap-1">
-                                Correct Answer
-                              </span>
-                            ) : (
-                              <span className="text-destructive bg-destructive/10 px-2 py-0.5 rounded flex items-center gap-1">
-                                Incorrect Answer
-                              </span>
-                            )}
-                          </div>
                         </CardContent>
                       </Card>
                     ))}
@@ -766,6 +748,6 @@ export default function AssessmentResults() {
           )}
         </DialogContent>
       </Dialog>
-    </DashboardLayout >
+    </DashboardLayout>
   );
 }
