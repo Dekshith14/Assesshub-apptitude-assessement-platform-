@@ -11,7 +11,6 @@ import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
 import { assessmentsAPI, candidatesAPI, domainsAPI } from '@/lib/api';
 import {
-  Plus,
   ClipboardList,
   Link as LinkIcon,
   Users,
@@ -34,7 +33,9 @@ import {
   Mail,
   Pencil,
   Save,
-  X
+  X,
+  Minus,
+  Plus
 } from 'lucide-react';
 import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
@@ -317,15 +318,7 @@ export default function Assessments() {
                         )}
                       </div>
                       <CardTitle className="text-lg truncate font-bold">{assessment.title}</CardTitle>
-                      <div className="min-h-[20px]">
-                        {assessment.description ? (
-                          <CardDescription className="mt-1 line-clamp-1">
-                            {assessment.description}
-                          </CardDescription>
-                        ) : (
-                          <div className="mt-1 h-5" />
-                        )}
-                      </div>
+                      <div className="mt-1 h-3" />
                     </div>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
@@ -387,14 +380,44 @@ export default function Assessments() {
                             <Label className="text-[10px] font-black uppercase text-muted-foreground tracking-widest">Duration</Label>
                             <span className="text-xs font-bold text-primary">{quickEditData?.duration} min</span>
                          </div>
-                         <Slider 
-                           value={[quickEditData?.duration || 60]} 
-                           onValueChange={([val]) => setQuickEditData(prev => prev ? { ...prev, duration: val } : null)}
-                           min={15} 
-                           max={180} 
-                           step={5} 
-                           className="py-2"
-                         />
+                          <div className="flex items-center gap-3">
+                            <div className="flex items-center gap-1.5 bg-background border rounded-xl p-1 shadow-sm">
+                              <Button 
+                                type="button"
+                                variant="ghost" 
+                                size="icon" 
+                                className="h-8 w-8 rounded-lg hover:bg-primary/10"
+                                onClick={() => setQuickEditData(prev => prev ? { ...prev, duration: Math.max(15, prev.duration - 5) } : null)}
+                                disabled={(quickEditData?.duration || 0) <= 15}
+                              >
+                                <Minus className="h-3.5 w-3.5" />
+                              </Button>
+                              <Input 
+                                type="number"
+                                className="w-14 h-8 text-center font-black border-none bg-transparent focus-visible:ring-0 p-0"
+                                min={15}
+                                max={180}
+                                value={quickEditData?.duration || 60}
+                                onChange={(e) => {
+                                  const val = Math.min(180, Math.max(15, parseInt(e.target.value) || 0));
+                                  setQuickEditData(prev => prev ? { ...prev, duration: val } : null);
+                                }}
+                              />
+                              <Button 
+                                type="button"
+                                variant="ghost" 
+                                size="icon" 
+                                className="h-8 w-8 rounded-lg hover:bg-primary/10"
+                                onClick={() => setQuickEditData(prev => prev ? { ...prev, duration: Math.min(180, prev.duration + 5) } : null)}
+                                disabled={(quickEditData?.duration || 0) >= 180}
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                            <span className="text-[10px] uppercase font-bold text-muted-foreground/60 italic">
+                              15 - 180 min
+                            </span>
+                          </div>
                        </div>
 
                        <div className="grid grid-cols-1 gap-3 bg-muted/30 p-3 rounded-xl border border-border/50">

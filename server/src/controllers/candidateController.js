@@ -128,6 +128,22 @@ export const registerCandidate = async (req, res, next) => {
             });
         }
 
+        const now = new Date();
+        if (assessment.available_from && new Date(assessment.available_from) > now) {
+            return res.status(403).json({
+                success: false,
+                message: 'Registration for this assessment has not started yet.'
+            });
+        }
+
+        const deadline = assessment.available_until || assessment.expires_at;
+        if (deadline && new Date(deadline) < now) {
+            return res.status(410).json({
+                success: false,
+                message: 'Registration for this assessment has closed.'
+            });
+        }
+
         // Check for existing candidate with same email for this assessment
         const existingCandidate = await Candidate.findCandidateByAssessmentAndEmail(assessmentId, email);
 

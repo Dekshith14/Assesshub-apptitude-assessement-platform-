@@ -92,6 +92,7 @@ export default function AssessmentResults() {
 
   const [loading, setLoading] = useState(true);
   const [assessmentTitle, setAssessmentTitle] = useState('');
+  const [assessmentDuration, setAssessmentDuration] = useState<number | null>(null);
   const [candidates, setCandidates] = useState<CandidateResult[]>([]);
   const [domains, setDomains] = useState<Domain[]>([]);
   const [selectedCandidate, setSelectedCandidate] = useState<CandidateResult | null>(null);
@@ -100,6 +101,7 @@ export default function AssessmentResults() {
   const [showResultDialog, setShowResultDialog] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'completed' | 'in_progress' | 'pending' | 'timed_out' | 'passed' | 'failed'>('all');
   const [sortConfig, setSortConfig] = useState<{ key: keyof CandidateResult; direction: 'asc' | 'desc' }>({ key: 'name', direction: 'asc' });
   const reportRef = useRef<HTMLDivElement>(null);
 
@@ -125,10 +127,29 @@ export default function AssessmentResults() {
   ));
 
   const filteredAndSortedCandidates = candidates
-    .filter(c => 
-      c.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-      c.email.toLowerCase().includes(searchTerm.toLowerCase())
-    )
+    .filter(c => {
+      // Search Term
+      const matchesSearch = c.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
+                            c.email.toLowerCase().includes(searchTerm.toLowerCase());
+      
+      // Status Filter
+      if (!matchesSearch) return false;
+      if (statusFilter === 'all') return true;
+
+      const isTimedOut = c.status === 'in_progress' && 
+                        c.startedAt && 
+                        assessmentDuration && 
+                        (new Date().getTime() - new Date(c.startedAt).getTime()) > (assessmentDuration * 60 * 1000);
+
+      if (statusFilter === 'timed_out') return isTimedOut;
+      if (statusFilter === 'passed') return c.passed === true;
+      if (statusFilter === 'failed') return c.passed === false;
+      if (statusFilter === 'completed') return c.status === 'completed';
+      if (statusFilter === 'in_progress') return c.status === 'in_progress' && !isTimedOut;
+      if (statusFilter === 'pending') return c.status === 'pending';
+      
+      return true;
+    })
     .sort((a, b) => {
       const { key, direction } = sortConfig;
       const aValue = a[key] ?? '';
@@ -173,7 +194,10 @@ export default function AssessmentResults() {
         domainsAPI.getAll()
       ]);
 
-      if (assessmentRes?.data) setAssessmentTitle(assessmentRes.data.title);
+      if (assessmentRes?.data) {
+        setAssessmentTitle(assessmentRes.data.title);
+        setAssessmentDuration(assessmentRes.data.duration_minutes || null);
+      }
       setDomains(domainsRes.data || []);
 
       const candidatesData = candidatesRes?.data || [];
@@ -353,17 +377,30 @@ export default function AssessmentResults() {
                       placeholder="Search candidates by name or email..." 
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
-                      className="pl-10 h-10"
+                      className="pl-10 h-10 border-primary/10 focus-visible:ring-primary/20"
                     />
                   </div>
-                  <div className="text-xs text-muted-foreground font-medium">
-                    Showing {filteredAndSortedCandidates.length} of {candidates.length} candidates
+                  <div className="flex bg-muted p-1 rounded-xl border border-border/50 gap-1 overflow-x-auto no-scrollbar">
+                    {(['all', 'completed', 'in_progress', 'pending', 'timed_out', 'passed', 'failed'] as const).map((filter) => (
+                      <Button
+                        key={filter}
+                        variant={statusFilter === filter ? 'secondary' : 'ghost'}
+                        size="sm"
+                        className={cn(
+                          "h-8 text-[11px] font-black uppercase tracking-wider px-3 rounded-lg capitalize",
+                          statusFilter === filter ? "bg-background shadow-sm text-primary" : "text-muted-foreground hover:text-primary"
+                        )}
+                        onClick={() => setStatusFilter(filter)}
+                      >
+                        {filter === 'pending' ? 'Not Started' : filter.replace('_', ' ')}
+                      </Button>
+                    ))}
                   </div>
                 </CardContent>
               </Card>
-              <Card>
+              <Card className="min-w-[140px]">
                 <CardContent className="p-4 flex flex-col justify-center items-center h-full">
-                  <p className="text-xs text-muted-foreground uppercase font-bold tracking-widest mb-1">Average Score</p>
+                  <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest mb-1">Average Score</p>
                   <p className="text-2xl font-black text-primary">
                     {candidates.filter(c => c.status === 'completed').length > 0 
                       ? Math.round(candidates.reduce((sum, c) => sum + (c.overallScore || 0), 0) / candidates.filter(c => c.status === 'completed').length)
@@ -427,25 +464,38 @@ export default function AssessmentResults() {
                             </div>
                           </TableCell>
                           <TableCell>
-                            <Badge
-                              variant={
-                                candidate.status === 'completed'
-                                  ? 'default'
-                                  : candidate.status === 'in_progress'
-                                    ? 'secondary'
-                                    : 'outline'
+                            {(() => {
+                              const isTimedOut = candidate.status === 'in_progress' && 
+                                               candidate.startedAt && 
+                                               assessmentDuration && 
+                                               (new Date().getTime() - new Date(candidate.startedAt).getTime()) > (assessmentDuration * 60 * 1000);
+
+                              if (candidate.status === 'completed' && candidate.submissionMode === 'auto') {
+                                return <Badge className="bg-amber-500 hover:bg-amber-600 text-white capitalize text-[10px] font-bold py-0 h-5 px-2">Auto-Completed</Badge>;
                               }
-                              className={cn(
-                                "capitalize text-[10px] font-bold py-0 h-5 px-2",
-                                candidate.status === 'completed' && candidate.submissionMode === 'auto'
-                                  ? "bg-amber-500 hover:bg-amber-600 text-white"
-                                  : ""
-                              )}
-                            >
-                              {candidate.status === 'completed' && candidate.submissionMode === 'auto'
-                                ? 'Auto-Completed'
-                                : candidate.status.replace('_', ' ')}
-                            </Badge>
+                              
+                              if (isTimedOut) {
+                                return <Badge variant="destructive" className="bg-orange-500 hover:bg-orange-600 text-white capitalize text-[10px] font-bold py-0 h-5 px-2">Timed Out</Badge>;
+                              }
+
+                              return (
+                                <Badge
+                                  variant={
+                                    candidate.status === 'completed'
+                                      ? 'default'
+                                      : candidate.status === 'in_progress'
+                                        ? 'secondary'
+                                        : 'outline'
+                                  }
+                                  className={cn(
+                                    "capitalize text-[10px] font-bold py-0 h-5 px-2",
+                                    candidate.status === 'pending' ? "bg-indigo-50 text-indigo-700 border-indigo-200/50" : ""
+                                  )}
+                                >
+                                  {candidate.status === 'pending' ? 'Not Started' : candidate.status.replace('_', ' ')}
+                                </Badge>
+                              );
+                            })()}
                           </TableCell>
                           <TableCell>
                             {candidate.overallScore !== null ? (
@@ -480,7 +530,11 @@ export default function AssessmentResults() {
                           })}
                           <TableCell>
                             <span className="text-xs font-medium">
-                              {candidate.completedAt ? format(new Date(candidate.completedAt), 'MMM dd, HH:mm') : '—'}
+                              {candidate.completedAt ? format(new Date(candidate.completedAt), 'MMM dd, HH:mm') : 
+                               (candidate.status === 'in_progress' && candidate.startedAt && assessmentDuration && 
+                                (new Date().getTime() - new Date(candidate.startedAt).getTime()) > (assessmentDuration * 60 * 1000)) ? 
+                                format(new Date(new Date(candidate.startedAt).getTime() + (assessmentDuration * 60 * 1000)), 'MMM dd, HH:mm') + ' (Est.)' : 
+                                '—'}
                             </span>
                           </TableCell>
                           <TableCell>

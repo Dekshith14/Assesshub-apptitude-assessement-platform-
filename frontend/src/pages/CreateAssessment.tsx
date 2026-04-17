@@ -7,10 +7,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Slider } from '@/components/ui/slider';
 import { useToast } from '@/hooks/use-toast';
 import { assessmentsAPI, questionsAPI, domainsAPI } from '@/lib/api';
-import { ArrowLeft, Loader2, Copy, CheckCircle2, ShieldAlert, ChevronDown, LayoutPanelLeft, Clock, Calendar } from 'lucide-react';
+import { ArrowLeft, Loader2, Copy, CheckCircle2, ShieldAlert, ChevronDown, LayoutPanelLeft, Clock, Calendar, Minus, Plus } from 'lucide-react';
 import { z } from 'zod';
 import { Switch } from '@/components/ui/switch';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
@@ -21,7 +20,6 @@ const assessmentSchema = z.object({
     .min(3, 'Title must be at least 3 characters')
     .max(100)
     .regex(/^[a-zA-Z0-9\s!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]+$/, 'Title contains invalid characters'),
-  description: z.string().max(500).optional(),
   instructions: z.string().max(2000).optional(),
   duration_minutes: z.number().min(5).max(180),
 });
@@ -44,7 +42,6 @@ export default function CreateAssessment() {
   const { toast } = useToast();
 
   const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
   const [instructions, setInstructions] = useState('');
   const [duration, setDuration] = useState(60);
   const [domains, setDomains] = useState<Domain[]>([]);
@@ -117,7 +114,7 @@ export default function CreateAssessment() {
     e.preventDefault();
     setErrors({});
 
-    const result = assessmentSchema.safeParse({ title, description, instructions, duration_minutes: duration });
+    const result = assessmentSchema.safeParse({ title, instructions, duration_minutes: duration });
     if (!result.success) {
       const fieldErrors: Record<string, string> = {};
       result.error.errors.forEach((err) => { if (err.path[0]) fieldErrors[err.path[0] as string] = err.message; });
@@ -191,7 +188,7 @@ export default function CreateAssessment() {
 
       const response = await assessmentsAPI.create({
         title,
-        description: description || null,
+        description: null,
         durationMinutes: duration,
         questionsConfig,
         thresholds,
@@ -244,7 +241,7 @@ export default function CreateAssessment() {
               </div>
               <div className="flex gap-3">
                 <Button variant="outline" className="flex-1" onClick={() => navigate('/dashboard/assessments')}>View All Assessments</Button>
-                <Button className="flex-1" onClick={() => { setCreated(false); setTitle(''); setDescription(''); }}>Create Another</Button>
+                <Button className="flex-1" onClick={() => { setCreated(false); setTitle(''); }}>Create Another</Button>
               </div>
             </CardContent>
           </Card>
@@ -274,10 +271,6 @@ export default function CreateAssessment() {
                 <Input id="title" placeholder="e.g., Software Engineer Aptitude Test" value={title} onChange={(e) => setTitle(e.target.value)} className={errors.title ? 'border-destructive' : ''} />
                 {errors.title && <p className="text-sm text-destructive">{errors.title}</p>}
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="description">Candidate-facing Description (Displayed on landing page)</Label>
-                <Textarea id="description" placeholder="Brief description for candidates..." value={description} onChange={(e) => setDescription(e.target.value)} rows={3} />
-              </div>
               <div className="space-y-2 pt-2">
                 <Label htmlFor="instructions" className="flex items-center gap-2">
                   Custom Instructions
@@ -299,7 +292,42 @@ export default function CreateAssessment() {
             <CardContent>
               <div className="space-y-4">
                 <div className="flex items-center justify-between"><Label>Duration</Label><span className="text-lg font-semibold">{duration} minutes</span></div>
-                <Slider value={[duration]} onValueChange={([value]) => setDuration(value)} min={15} max={180} step={5} />
+                <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-1.5 bg-background border rounded-xl p-1 shadow-sm">
+                    <Button 
+                      type="button"
+                      variant="ghost" 
+                      size="icon" 
+                      className="h-8 w-8 rounded-lg hover:bg-primary/10"
+                      onClick={() => setDuration(prev => Math.max(15, prev - 5))}
+                      disabled={duration <= 15}
+                    >
+                      <Minus className="h-3.5 w-3.5" />
+                    </Button>
+                    <Input 
+                      type="number"
+                      className="w-14 h-8 text-center font-black border-none bg-transparent focus-visible:ring-0 p-0"
+                      min={15}
+                      max={180}
+                      value={duration}
+                      onChange={(e) => {
+                        const val = Math.min(180, Math.max(15, parseInt(e.target.value) || 0));
+                        setDuration(val);
+                      }}
+                    />
+                    <Button 
+                      type="button"
+                      variant="ghost" 
+                      size="icon" 
+                      className="h-8 w-8 rounded-lg hover:bg-primary/10"
+                      onClick={() => setDuration(prev => Math.min(180, prev + 5))}
+                      disabled={duration >= 180}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                  <span className="text-xs font-bold text-muted-foreground">minutes</span>
+                </div>
               </div>
             </CardContent>
           </Card>
@@ -425,15 +453,52 @@ export default function CreateAssessment() {
                                 `${Math.round(deadlineHours / 24)} days`}
                           </span>
                         </div>
-                        <Slider
-                          value={[deadlineHours]}
-                          onValueChange={([value]) => setDeadlineHours(value)}
-                          min={1}
-                          max={168}
-                          step={deadlineHours < 24 ? 1 : 24}
-                        />
+                        <div className="flex items-center gap-3">
+                          <div className="flex items-center gap-1.5 bg-background border rounded-xl p-1 shadow-sm">
+                            <Button 
+                              type="button"
+                              variant="ghost" 
+                              size="icon" 
+                              className="h-8 w-8 rounded-lg hover:bg-primary/10"
+                              onClick={() => setDeadlineHours(prev => {
+                                if (prev === null) return 24;
+                                const step = prev <= 24 ? 1 : 24;
+                                return Math.max(1, prev - step);
+                              })}
+                              disabled={(deadlineHours || 0) <= 1}
+                            >
+                              <Minus className="h-3.5 w-3.5" />
+                            </Button>
+                            <Input 
+                              type="number"
+                              className="w-14 h-8 text-center font-black border-none bg-transparent focus-visible:ring-0 p-0"
+                              value={deadlineHours || 0}
+                              onChange={(e) => {
+                                const val = Math.min(168, Math.max(1, parseInt(e.target.value) || 0));
+                                setDeadlineHours(val);
+                              }}
+                            />
+                            <Button 
+                              type="button"
+                              variant="ghost" 
+                              size="icon" 
+                              className="h-8 w-8 rounded-lg hover:bg-primary/10"
+                              onClick={() => setDeadlineHours(prev => {
+                                if (prev === null) return 24;
+                                const step = prev < 24 ? 1 : 24;
+                                return Math.min(168, prev + step);
+                              })}
+                              disabled={(deadlineHours || 0) >= 168}
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                          <span className="text-[10px] uppercase font-bold text-muted-foreground/60 italic">
+                            Max: 168 hours (7 days)
+                          </span>
+                        </div>
                         <p className="text-[10px] text-muted-foreground italic">
-                          Maximum deadline is 7 days. Once expired, the test will be marked as 'Completed' and the link will stop working.
+                          Once expired, the test will be marked as 'Completed' and the link will stop working.
                         </p>
                       </div>
                     </div>
@@ -497,18 +562,61 @@ export default function CreateAssessment() {
                                   <span className="text-muted-foreground/60 font-medium ml-1">available {(available as any)[diff]}</span>
                                 </div>
                               </div>
-                              <Slider
-                                value={[domainConfig[diff]]}
-                                onValueChange={([value]) => setQuestionsConfig(prev => ({
-                                  ...prev,
-                                  [domain.id]: { ...(prev[domain.id] || {}), [diff]: value }
-                                }))}
-                                min={0}
-                                max={(available as any)[diff] || 0}
-                                step={1}
-                                disabled={(available as any)[diff] === 0}
-                                className="py-2"
-                              />
+                              <div className="flex items-center gap-4">
+                                <div className="flex items-center gap-1.5 bg-background border rounded-xl p-1 shadow-sm">
+                                  <Button 
+                                    type="button"
+                                    variant="ghost" 
+                                    size="icon" 
+                                    className="h-8 w-8 rounded-lg hover:bg-destructive/10 hover:text-destructive"
+                                    onClick={() => setQuestionsConfig(prev => {
+                                      const current = (prev[domain.id] || {})[diff] || 0;
+                                      return {
+                                        ...prev,
+                                        [domain.id]: { ...(prev[domain.id] || {}), [diff]: Math.max(0, current - 1) }
+                                      };
+                                    })}
+                                    disabled={((questionsConfig[domain.id] || {})[diff] || 0) <= 0}
+                                  >
+                                    <Minus className="h-3.5 w-3.5" />
+                                  </Button>
+                                  <Input 
+                                    type="number"
+                                    className="w-14 h-8 text-center font-black border-none bg-transparent focus-visible:ring-0 p-0"
+                                    min={0}
+                                    max={(available as any)[diff] || 0}
+                                    value={(questionsConfig[domain.id] || {})[diff] || 0}
+                                    onChange={(e) => {
+                                      const val = parseInt(e.target.value) || 0;
+                                      const max = (available as any)[diff] || 0;
+                                      setQuestionsConfig(prev => ({
+                                        ...prev,
+                                        [domain.id]: { ...(prev[domain.id] || {}), [diff]: Math.max(0, Math.min(max, val)) }
+                                      }));
+                                    }}
+                                  />
+                                  <Button 
+                                    type="button"
+                                    variant="ghost" 
+                                    size="icon" 
+                                    className="h-8 w-8 rounded-lg hover:bg-primary/10 hover:text-primary"
+                                    onClick={() => setQuestionsConfig(prev => {
+                                      const current = (prev[domain.id] || {})[diff] || 0;
+                                      const max = (available as any)[diff] || 0;
+                                      return {
+                                        ...prev,
+                                        [domain.id]: { ...(prev[domain.id] || {}), [diff]: Math.min(max, current + 1) }
+                                      };
+                                    })}
+                                    disabled={((questionsConfig[domain.id] || {})[diff] || 0) >= ((available as any)[diff] || 0)}
+                                  >
+                                    <Plus className="h-3.5 w-3.5" />
+                                  </Button>
+                                </div>
+                                <span className="text-[10px] uppercase font-bold text-muted-foreground/60 italic">
+                                  Max: {(available as any)[diff] || 0}
+                                </span>
+                              </div>
                             </div>
                           ))}
                         </div>
@@ -533,14 +641,80 @@ export default function CreateAssessment() {
             <CardContent className="space-y-6">
               <div className="space-y-2">
                 <div className="flex items-center justify-between"><Label className="font-semibold">Overall Passing Score</Label><span className="text-lg font-semibold">{thresholds.overall}%</span></div>
-                <Slider value={[thresholds.overall]} onValueChange={([value]) => setThresholds(prev => ({ ...prev, overall: value }))} min={0} max={100} step={5} />
+                <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-1.5 bg-background border rounded-xl p-1 shadow-sm">
+                    <Button 
+                      type="button"
+                      variant="ghost" 
+                      size="icon" 
+                      className="h-8 w-8 rounded-lg hover:bg-primary/10"
+                      onClick={() => setThresholds(prev => ({ ...prev, overall: Math.max(0, prev.overall - 5) }))}
+                    >
+                      <Minus className="h-3.5 w-3.5" />
+                    </Button>
+                    <Input 
+                      min={0}
+                      max={100}
+                      value={thresholds.overall}
+                      onChange={(e) => {
+                        const val = Math.min(100, Math.max(0, parseInt(e.target.value) || 0));
+                        setThresholds(prev => ({ ...prev, overall: val }));
+                      }}
+                    />
+                    <Button 
+                      type="button"
+                      variant="ghost" 
+                      size="icon" 
+                      className="h-8 w-8 rounded-lg hover:bg-primary/10"
+                      onClick={() => setThresholds(prev => ({ ...prev, overall: Math.min(100, prev.overall + 5) }))}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                  <span className="text-sm font-bold text-primary">%</span>
+                </div>
               </div>
               <div className="pt-4 border-t space-y-4">
                 <p className="text-sm text-muted-foreground">Domain-specific thresholds (optional)</p>
-                {domains.map((domain) => (
+                {domains.filter(domain => {
+                  const domainConfig = questionsConfig[domain.id] || { easy: 0, medium: 0, hard: 0 };
+                  const domainTotal = Object.values(domainConfig).reduce((s, v) => s + v, 0);
+                  return domainTotal > 0;
+                }).map((domain) => (
                   <div key={domain.id} className="space-y-2">
                     <div className="flex items-center justify-between"><Label className="text-sm">{domain.name}</Label><span className="font-medium">{thresholds[domain.id] || 50}%</span></div>
-                    <Slider value={[thresholds[domain.id] || 50]} onValueChange={([value]) => setThresholds(prev => ({ ...prev, [domain.id]: value }))} min={0} max={100} step={5} className="opacity-75" />
+                    <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-1.5 bg-background border rounded-xl p-1 shadow-sm opacity-80">
+                        <Button 
+                          type="button"
+                          variant="ghost" 
+                          size="icon" 
+                          className="h-7 w-7 rounded-lg hover:bg-primary/10"
+                          onClick={() => setThresholds(prev => ({ ...prev, [domain.id]: Math.max(0, (prev[domain.id] || 50) - 5) }))}
+                        >
+                          <Minus className="h-3 w-3" />
+                        </Button>
+                        <Input 
+                          min={0}
+                          max={100}
+                          value={thresholds[domain.id] || 50}
+                          onChange={(e) => {
+                            const val = Math.min(100, Math.max(0, parseInt(e.target.value) || 0));
+                            setThresholds(prev => ({ ...prev, [domain.id]: val }));
+                          }}
+                        />
+                        <Button 
+                          type="button"
+                          variant="ghost" 
+                          size="icon" 
+                          className="h-7 w-7 rounded-lg hover:bg-primary/10"
+                          onClick={() => setThresholds(prev => ({ ...prev, [domain.id]: Math.min(100, (prev[domain.id] || 50) + 5) }))}
+                        >
+                          <Plus className="h-3 w-3" />
+                        </Button>
+                      </div>
+                      <span className="text-xs font-bold text-muted-foreground">%</span>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -550,6 +724,27 @@ export default function CreateAssessment() {
           <Card>
             <CardHeader><div className="flex items-center gap-2"><ShieldAlert className="h-5 w-5 text-primary" /><CardTitle>Exam Security</CardTitle></div></CardHeader>
             <CardContent className="space-y-6">
+              <div className="flex items-center justify-between pb-4 border-b">
+                <div className="space-y-0.5">
+                  <Label className="text-sm font-bold text-primary">Enable All Features</Label>
+                  <p className="text-[10px] text-muted-foreground">Toggle all specialized proctoring controls at once</p>
+                </div>
+                <Switch 
+                  checked={[
+                    'disableRightClick', 'disableCopyPaste', 'fullscreenRequired', 
+                    'monitorWindowResize', 'detectDevTools', 'disablePrintScreen', 'autoSubmitOnViolation'
+                  ].every(k => (securityConfig as any)[k])}
+                  onCheckedChange={(checked) => {
+                    const updates: any = {};
+                    [
+                      'disableRightClick', 'disableCopyPaste', 'fullscreenRequired', 
+                      'monitorWindowResize', 'detectDevTools', 'disablePrintScreen', 'autoSubmitOnViolation'
+                    ].forEach(k => { updates[k] = checked; });
+                    setSecurityConfig(prev => ({ ...prev, ...updates }));
+                  }}
+                />
+              </div>
+
               {[
                 { label: 'Disable Right-Click', key: 'disableRightClick' },
                 { label: 'Block Copy, Paste & Selection', key: 'disableCopyPaste' },
@@ -566,7 +761,38 @@ export default function CreateAssessment() {
               ))}
               <div className="space-y-4 pt-4 border-t">
                 <div className="flex items-center justify-between"><Label>Max Tab Switching Allowed</Label><span className="text-lg font-semibold">{securityConfig.maxTabSwitchWarnings}</span></div>
-                <Slider value={[securityConfig.maxTabSwitchWarnings]} onValueChange={([value]) => setSecurityConfig(prev => ({ ...prev, maxTabSwitchWarnings: value }))} min={1} max={10} step={1} />
+                <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-1.5 bg-background border rounded-xl p-1 shadow-sm">
+                    <Button 
+                      type="button"
+                      variant="ghost" 
+                      size="icon" 
+                      className="h-8 w-8 rounded-lg hover:bg-primary/10"
+                      onClick={() => setSecurityConfig(prev => ({ ...prev, maxTabSwitchWarnings: Math.max(1, prev.maxTabSwitchWarnings - 1) }))}
+                    >
+                      <Minus className="h-3.5 w-3.5" />
+                    </Button>
+                    <Input 
+                      min={1}
+                      max={10}
+                      value={securityConfig.maxTabSwitchWarnings}
+                      onChange={(e) => {
+                        const val = Math.min(10, Math.max(1, parseInt(e.target.value) || 0));
+                        setSecurityConfig(prev => ({ ...prev, maxTabSwitchWarnings: val }));
+                      }}
+                    />
+                    <Button 
+                      type="button"
+                      variant="ghost" 
+                      size="icon" 
+                      className="h-8 w-8 rounded-lg hover:bg-primary/10"
+                      onClick={() => setSecurityConfig(prev => ({ ...prev, maxTabSwitchWarnings: Math.min(10, prev.maxTabSwitchWarnings + 1) }))}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                  <span className="text-xs font-bold text-muted-foreground">warnings</span>
+                </div>
               </div>
             </CardContent>
           </Card>

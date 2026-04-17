@@ -206,9 +206,6 @@ export default function TestLanding() {
             <img src="/logo.png" alt="Xevyte" className="w-10 h-10 object-contain" />
           </div>
           <h1 className="text-2xl font-bold">{assessment?.title}</h1>
-          {assessment?.description && (
-            <p className="text-muted-foreground mt-2">{assessment.description}</p>
-          )}
         </div>
 
         {view === 'details' ? (

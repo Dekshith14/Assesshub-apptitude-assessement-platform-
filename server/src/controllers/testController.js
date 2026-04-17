@@ -119,6 +119,42 @@ export const getTestByToken = async (req, res, next) => {
         const assessment = await Assessment.findAssessmentByShareToken(token);
 
         if (assessment) {
+            const now = new Date();
+            if (assessment.available_from && new Date(assessment.available_from) > now) {
+                return res.status(403).json({
+                    success: false,
+                    message: 'Test not started yet',
+                    notStarted: true,
+                    availableFrom: assessment.available_from,
+                    data: {
+                        assessment: {
+                            id: assessment.id,
+                            title: assessment.title,
+                            description: assessment.description,
+                            durationMinutes: assessment.duration_minutes,
+                            instructions: assessment.instructions,
+                            availableFrom: assessment.available_from
+                        }
+                    }
+                });
+            }
+
+            const deadline = assessment.available_until || assessment.expires_at;
+            if (deadline && new Date(deadline) < now) {
+                return res.status(410).json({
+                    success: false,
+                    message: 'This assessment has already expired.',
+                    expired: true,
+                    data: {
+                        assessment: {
+                            id: assessment.id,
+                            title: assessment.title,
+                            availableUntil: deadline
+                        }
+                    }
+                });
+            }
+
             return res.json({
                 success: true,
                 requiresRegistration: true,
@@ -128,7 +164,9 @@ export const getTestByToken = async (req, res, next) => {
                         title: assessment.title,
                         description: assessment.description,
                         durationMinutes: assessment.duration_minutes,
-                        instructions: assessment.instructions
+                        instructions: assessment.instructions,
+                        availableFrom: assessment.available_from,
+                        availableUntil: assessment.available_until
                     }
                 }
             });
