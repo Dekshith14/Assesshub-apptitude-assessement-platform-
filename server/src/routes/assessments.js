@@ -15,6 +15,9 @@ router.put('/:id', requirePermission('create_assessments'), assessmentController
 router.delete('/:id', requirePermission('delete_assessments'), assessmentController.deleteAssessment);
 router.get('/:id/questions', requirePermission('view_questions'), assessmentController.getAssessmentQuestions);
 router.post('/:id/questions', requirePermission('create_assessments'), assessmentController.assignQuestions);
+
+// Email Invitation Endpoints (Fallback for legacy path)
 router.post('/:id/send-link', requirePermission('create_assessments'), assessmentController.sendAssessmentEmails);
+router.post('/:id/send-emails', requirePermission('create_assessments'), assessmentController.sendAssessmentEmails);
 
 export default router;

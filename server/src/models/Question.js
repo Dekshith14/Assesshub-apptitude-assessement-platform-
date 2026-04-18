@@ -274,11 +274,12 @@ export const updateQuestion = async (id, tenantId, updates) => {
 
     if (fields.length === 0) return null;
 
+    // Fix: Allow update IF tenant_id matches OR if it's a shared question (NULL)
     let queryText = `UPDATE questions SET ${fields.join(', ')} WHERE id = $${paramCount++}`;
     values.push(id);
 
     if (tenantId) {
-        queryText += ` AND tenant_id = $${paramCount}`;
+        queryText += ` AND (tenant_id = $${paramCount} OR tenant_id IS NULL)`;
         values.push(tenantId);
     }
 
