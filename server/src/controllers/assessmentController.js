@@ -29,9 +29,10 @@ export const getAssessments = async (req, res, next) => {
                 availableUntil: a.available_until || null,
                 securityConfig: a.security_config,
                 instructions: a.instructions,
-                creatorName: a.creator_name, // Frontend requirement
-                creatorEmail: a.creator_email, // Frontend requirement
-                creatorRole: a.created_by_role // Frontend requirement
+                creatorName: a.creator_name,
+                creatorEmail: a.creator_email,
+                creatorRole: a.created_by_role,
+                candidateCount: parseInt(a.candidate_count || 0)
             }))
         });
     } catch (error) {
@@ -72,7 +73,8 @@ export const getAssessment = async (req, res, next) => {
                 updatedAt: assessment.updated_at,
                 availableFrom: assessment.available_from || null,
                 availableUntil: assessment.available_until || null,
-                creatorName: assessment.creator_name
+                creatorName: assessment.creator_name,
+                candidateCount: parseInt(assessment.candidate_count || 0)
             }
         });
     } catch (error) {
@@ -170,8 +172,6 @@ export const updateAssessment = async (req, res, next) => {
         if (availableFrom !== undefined) updates.available_from = (availableFrom && availableFrom.trim() !== '') ? availableFrom : null;
         if (availableUntil !== undefined) updates.available_until = (availableUntil && availableUntil.trim() !== '') ? availableUntil : null;
 
-        console.log(`[AssessmentUpdate] ID: ${id}, Updates Received:`, JSON.stringify(updates, null, 2));
-
         const assessment = await Assessment.updateAssessment(id, isSuperAdmin ? null : tenantId, updates);
 
         if (!assessment) {
@@ -198,7 +198,8 @@ export const updateAssessment = async (req, res, next) => {
                 availableFrom: assessment.available_from || null,
                 availableUntil: assessment.available_until || null,
                 createdAt: assessment.created_at,
-                updatedAt: assessment.updated_at
+                updatedAt: assessment.updated_at,
+                candidateCount: parseInt(assessment.candidate_count || 0)
             }
         });
     } catch (error) {
