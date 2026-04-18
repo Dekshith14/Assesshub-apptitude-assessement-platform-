@@ -25,8 +25,8 @@ export const getAssessments = async (req, res, next) => {
                 createdAt: a.created_at,
                 updatedAt: a.updated_at,
                 expiresAt: a.expires_at,
-                availableFrom: a.available_from,
-                availableUntil: a.available_until,
+                availableFrom: a.available_from || null,
+                availableUntil: a.available_until || null,
                 securityConfig: a.security_config,
                 instructions: a.instructions,
                 creatorName: a.creator_name, // Frontend requirement
@@ -70,8 +70,8 @@ export const getAssessment = async (req, res, next) => {
                 instructions: assessment.instructions,
                 createdAt: assessment.created_at,
                 updatedAt: assessment.updated_at,
-                availableFrom: assessment.available_from,
-                availableUntil: assessment.available_until,
+                availableFrom: assessment.available_from || null,
+                availableUntil: assessment.available_until || null,
                 creatorName: assessment.creator_name
             }
         });
@@ -108,8 +108,8 @@ export const createAssessment = async (req, res, next) => {
             managerId,
             expiresAt,
             instructions,
-            req.body.availableFrom,
-            req.body.availableUntil
+            req.body.availableFrom || null,
+            req.body.availableUntil || null
         );
 
         // Assign questions if provided
@@ -138,8 +138,8 @@ export const createAssessment = async (req, res, next) => {
                 status: assessment.status,
                 expiresAt: assessment.expires_at,
                 instructions: assessment.instructions,
-                availableFrom: assessment.available_from,
-                availableUntil: assessment.available_until,
+                availableFrom: assessment.available_from || null,
+                availableUntil: assessment.available_until || null,
                 createdAt: assessment.created_at,
                 updatedAt: assessment.updated_at
             }
@@ -165,8 +165,8 @@ export const updateAssessment = async (req, res, next) => {
         if (status !== undefined) updates.status = status;
         if (securityConfig !== undefined) updates.security_config = securityConfig;
         if (expiresAt !== undefined) updates.expires_at = expiresAt;
-        if (availableFrom !== undefined) updates.available_from = availableFrom;
-        if (availableUntil !== undefined) updates.available_until = availableUntil;
+        if (availableFrom !== undefined) updates.available_from = availableFrom || null;
+        if (availableUntil !== undefined) updates.available_until = availableUntil || null;
 
         console.log(`[AssessmentUpdate] ID: ${id}, Updates Received:`, JSON.stringify(updates, null, 2));
 
@@ -193,8 +193,8 @@ export const updateAssessment = async (req, res, next) => {
                 isActive: assessment.is_active,
                 status: assessment.status,
                 instructions: assessment.instructions,
-                availableFrom: assessment.available_from,
-                availableUntil: assessment.available_until,
+                availableFrom: assessment.available_from || null,
+                availableUntil: assessment.available_until || null,
                 createdAt: assessment.created_at,
                 updatedAt: assessment.updated_at
             }
@@ -316,19 +316,24 @@ export const sendAssessmentEmails = async (req, res, next) => {
             });
         }
 
-        // Send emails in background
         const sendPromises = emails.map(email => 
             emailService.sendAssessmentLinkEmail(email, assessment.title, assessment.share_token)
-                .catch(err => console.error(`Failed to send assessment email to ${email}:`, err))
         );
 
-        // We don't await all to prevent blocking, but we can await for initial success if needed
-        // For now, let's just trigger them
-        Promise.all(sendPromises);
+        const results = await Promise.allSettled(sendPromises);
+        const succeeded = results.filter(r => r.status === 'fulfilled').length;
+        const failed = results.filter(r => r.status === 'rejected').length;
+
+        if (failed === emails.length) {
+            return res.status(500).json({
+                success: false,
+                message: 'Failed to send all invitation emails'
+            });
+        }
 
         res.json({
             success: true,
-            message: `Invitation emails sent to ${emails.length} recipients`
+            message: `Invitation emails: ${succeeded} sent successfully, ${failed} failed`
         });
     } catch (error) {
         next(error);

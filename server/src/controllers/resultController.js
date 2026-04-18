@@ -49,8 +49,6 @@ export const getResults = async (req, res, next) => {
 export const getResultByCandidate = async (req, res, next) => {
     try {
         const { candidateId } = req.params;
-        // In a real SaaS we'd verify candidate -> assessment -> tenant
-        // For now, trusting Candidate ID if found
         const result = await Result.findResultByCandidateId(candidateId);
 
         if (!result) {
@@ -127,7 +125,8 @@ export const getDetailedResult = async (req, res, next) => {
                 selectedAnswer: r.selected_answer,
                 domain: r.domain,
                 difficulty: r.difficulty,
-                answeredAt: r.answered_at
+                answeredAt: r.answered_at,
+                isAnswered: r.is_answered
             }))
         });
     } catch (error) {

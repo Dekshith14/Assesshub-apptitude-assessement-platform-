@@ -17,24 +17,27 @@ export const getUserRolesAndPermissions = async (userId, tenantId) => {
 
         const roles = rolesResult.rows;
         const roleIds = roles.map(r => r.id);
+        const roleNames = roles.map(r => r.name);
 
         if (roleIds.length === 0) {
             return { roles: [], permissions: [] };
         }
 
-        // 2. Get permissions for these roles
+        // 2. Get permissions for these roles, including fallback to system role permissions by name
         const permissionsResult = await query(
             `SELECT DISTINCT p.code
              FROM permissions p
              JOIN role_permissions rp ON p.id = rp.permission_id
-             WHERE rp.role_id = ANY($1)`,
-            [roleIds]
+             JOIN roles r ON rp.role_id = r.id
+             WHERE rp.role_id = ANY($1)
+                OR (r.name = ANY($2) AND r.tenant_id IS NULL AND r.is_system_role = true)`,
+            [roleIds, roleNames]
         );
 
         const permissions = permissionsResult.rows.map(p => p.code);
 
         return {
-            roles: roles.map(r => r.name),
+            roles: roleNames,
             permissions
         };
     } catch (error) {
