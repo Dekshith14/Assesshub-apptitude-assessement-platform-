@@ -310,10 +310,9 @@ export const sendAssessmentEmails = async (req, res, next) => {
 
         const assessment = await Assessment.findAssessmentById(id, isSuperAdmin ? null : tenantId);
         if (!assessment) {
-            console.error(`[InviteError] Assessment ${id} not found for user ${req.auth.userId} (Tenant: ${tenantId}, SuperAdmin: ${isSuperAdmin})`);
             return res.status(404).json({
                 success: false,
-                message: `Assessment not found or access denied (ID: ${id})`
+                message: 'Assessment not found or access denied'
             });
         }
 
