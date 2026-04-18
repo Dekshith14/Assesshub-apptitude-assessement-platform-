@@ -119,17 +119,20 @@ export const createAttempt = async (candidateId, assessmentId, questionOrder, op
  * @param {number} durationMinutes
  * @returns {Object} Updated attempt row.
  */
-export const startAttempt = async (attemptId, durationMinutes) => {
+export const startAttempt = async (attemptId, durationMinutes, availableUntil = null) => {
     const result = await query(
         `UPDATE test_attempts
          SET attempt_status = 'in_progress',
              started_at     = COALESCE(started_at, NOW()),
-             expires_at     = COALESCE(expires_at, NOW() + ($2 || ' minutes')::INTERVAL),
+             expires_at     = COALESCE(expires_at, LEAST(
+                 NOW() + ($2 || ' minutes')::INTERVAL,
+                 $3::TIMESTAMP WITH TIME ZONE
+             )),
              updated_at     = NOW()
          WHERE id = $1
            AND attempt_status IN ('pending', 'in_progress')
          RETURNING *`,
-        [attemptId, durationMinutes]
+        [attemptId, durationMinutes, availableUntil || 'infinity']
     );
     return result.rows[0] || null;
 };

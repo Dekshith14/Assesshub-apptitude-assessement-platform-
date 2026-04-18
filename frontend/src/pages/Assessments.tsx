@@ -55,7 +55,21 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { format } from 'date-fns';
+import { format, parseISO } from 'date-fns';
+
+const formatForDateTimeInput = (dateString: string | null | undefined) => {
+  if (!dateString) return '';
+  try {
+    const date = new Date(dateString);
+    if (isNaN(date.getTime())) return '';
+    
+    // Format as YYYY-MM-DDTHH:mm using local time
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  } catch (e) {
+    return '';
+  }
+};
 
 interface Assessment {
   id: string;
@@ -503,21 +517,37 @@ export default function Assessments() {
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div className="bg-primary/5 p-3 rounded-xl border border-primary/10">
-                          <span className="text-[9px] font-black uppercase text-primary/60 block mb-1 tracking-widest">Activation Window</span>
-                          <div className="text-xs font-black flex items-center gap-1.5 text-primary truncate">
-                            <Clock className="h-3.5 w-3.5 shrink-0" />
-                            {assessment.available_from ? format(new Date(assessment.available_from), 'MMM d, @ HH:mm') : 'Anytime'}
-                          </div>
+                      <div className="bg-primary/5 p-3 rounded-xl border border-primary/10">
+                        <span className="text-[9px] font-black uppercase text-primary/60 block mb-1 tracking-widest">Activation Window</span>
+                        <div className="text-xs font-black flex items-center gap-1.5 text-primary truncate">
+                          <Clock className="h-3.5 w-3.5 shrink-0" />
+                          {assessment.available_from ? format(new Date(assessment.available_from), 'MMM d, @ HH:mm') : 'Anytime'}
                         </div>
-                        <div className="bg-destructive/5 p-3 rounded-xl border border-destructive/10">
-                          <span className="text-[9px] font-black uppercase text-destructive/60 block mb-1 tracking-widest">Expiration Window</span>
-                          <div className="text-xs font-black flex items-center gap-1.5 text-destructive truncate">
-                            <Calendar className="h-3.5 w-3.5 shrink-0" />
-                            {assessment.available_until ? format(new Date(assessment.available_until), 'MMM d, @ HH:mm') : 
-                             (assessment.expiresAt ? format(new Date(assessment.expiresAt), 'MMM d, @ HH:mm') : 'No Limit')}
-                          </div>
+                      </div>
+                      <div className={cn(
+                        "p-3 rounded-xl border",
+                        (assessment.available_until && new Date(assessment.available_until) < new Date()) 
+                          ? "bg-destructive/10 border-destructive/20" 
+                          : "bg-destructive/5 border-destructive/10"
+                      )}>
+                        <div className="flex items-center justify-between mb-1">
+                          <span className={cn(
+                            "text-[9px] font-black uppercase tracking-widest",
+                            (assessment.available_until && new Date(assessment.available_until) < new Date()) ? "text-destructive" : "text-destructive/60"
+                          )}>Expiration Window</span>
+                          {assessment.available_until && new Date(assessment.available_until) < new Date() && (
+                            <Badge variant="destructive" className="h-3 text-[7px] px-1 font-bold uppercase tracking-tighter">Expired</Badge>
+                          )}
                         </div>
+                        <div className={cn(
+                          "text-xs font-black flex items-center gap-1.5 truncate",
+                          (assessment.available_until && new Date(assessment.available_until) < new Date()) ? "text-destructive" : "text-destructive"
+                        )}>
+                          <Calendar className="h-3.5 w-3.5 shrink-0" />
+                          {assessment.available_until ? format(new Date(assessment.available_until), 'MMM d, @ HH:mm') : 
+                           (assessment.expiresAt ? format(new Date(assessment.expiresAt), 'MMM d, @ HH:mm') : 'No Limit')}
+                        </div>
+                      </div>
                       </div>
 
                       <div className="flex items-center justify-between pt-1">
@@ -539,8 +569,8 @@ export default function Assessments() {
                             setQuickEditId(assessment.id);
                             setQuickEditData({
                               duration: assessment.duration_minutes,
-                              availableFrom: assessment.available_from ? new Date(assessment.available_from).toISOString().slice(0, 16) : '',
-                              availableUntil: assessment.available_until ? new Date(assessment.available_until).toISOString().slice(0, 16) : (assessment.expiresAt ? new Date(assessment.expiresAt).toISOString().slice(0, 16) : '')
+                            availableFrom: formatForDateTimeInput(assessment.available_from),
+                            availableUntil: formatForDateTimeInput(assessment.available_until || assessment.expiresAt)
                             });
                           }}
                         >
@@ -634,8 +664,8 @@ export default function Assessments() {
                       onClick={() => {
                         setIsEditingAvailability(true);
                         setEditedAvailability({
-                          from: selectedAssessment.available_from ? new Date(selectedAssessment.available_from).toISOString().slice(0, 16) : '',
-                          until: selectedAssessment.available_until ? new Date(selectedAssessment.available_until).toISOString().slice(0, 16) : (selectedAssessment.expiresAt ? new Date(selectedAssessment.expiresAt).toISOString().slice(0, 16) : '')
+                          from: formatForDateTimeInput(selectedAssessment.available_from),
+                          until: formatForDateTimeInput(selectedAssessment.available_until || selectedAssessment.expiresAt)
                         });
                       }}
                     >

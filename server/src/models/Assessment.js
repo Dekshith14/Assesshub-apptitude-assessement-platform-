@@ -34,7 +34,11 @@ export const findAssessmentsRoleAware = async (userId, tenantId, roles, managerI
     await query(
         `UPDATE assessments 
          SET status = 'completed', is_active = false 
-         WHERE status = 'active' AND expires_at < NOW()`,
+         WHERE status = 'active' 
+         AND (
+             (expires_at IS NOT NULL AND expires_at < NOW()) OR
+             (available_until IS NOT NULL AND available_until < NOW())
+         )`,
         []
     );
 

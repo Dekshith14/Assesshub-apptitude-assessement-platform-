@@ -39,6 +39,7 @@ import {
   ClipboardList,
   CheckCircle,
   XCircle as XCircleIcon,
+  AlertCircle,
   Mail,
   ArrowUpDown,
   Search,
@@ -443,6 +444,7 @@ export default function AssessmentResults() {
                           Completed {sortConfig.key === 'completedAt' && <ArrowUpDown className="h-3 w-3" />}
                         </div>
                       </TableHead>
+                      <TableHead>Unanswered</TableHead>
                       <TableHead>Result</TableHead>
                       <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
@@ -535,6 +537,14 @@ export default function AssessmentResults() {
                                 (new Date().getTime() - new Date(candidate.startedAt).getTime()) > (assessmentDuration * 60 * 1000)) ? 
                                 format(new Date(new Date(candidate.startedAt).getTime() + (assessmentDuration * 60 * 1000)), 'MMM dd, HH:mm') + ' (Est.)' : 
                                 '—'}
+                            </span>
+                          </TableCell>
+                          <TableCell>
+                            <span className={cn(
+                              "text-xs font-bold",
+                              (candidate.unansweredQuestions || 0) > 0 ? "text-amber-600" : "text-muted-foreground"
+                            )}>
+                              {candidate.unansweredQuestions !== null ? candidate.unansweredQuestions : '—'}
                             </span>
                           </TableCell>
                           <TableCell>
@@ -635,19 +645,28 @@ export default function AssessmentResults() {
                 <Card className="bg-primary/5 border-primary/20 shadow-none">
                   <CardContent className="pt-6 text-center p-4">
                     <p className="text-[10px] font-black uppercase text-primary/60 mb-1">Score</p>
-                    <p className="text-3xl font-black text-primary">{selectedCandidate.overallScore}%</p>
+                    <p className="text-3xl font-black text-primary">{selectedCandidate.overallScore !== null ? `${selectedCandidate.overallScore}%` : 'N/A'}</p>
                   </CardContent>
                 </Card>
                 <Card className="bg-success/5 border-success/20 shadow-none">
                   <CardContent className="pt-6 text-center p-4">
                     <p className="text-[10px] font-black uppercase text-success/60 mb-1">Correct</p>
-                    <p className="text-3xl font-black text-success">{selectedCandidate.correctAnswers}</p>
+                    <p className="text-3xl font-black text-success">{selectedCandidate.correctAnswers !== null ? selectedCandidate.correctAnswers : '—'}</p>
                   </CardContent>
                 </Card>
-                <Card className="bg-muted border-border/50 shadow-none">
+                <Card className={cn(
+                  "shadow-none",
+                  (selectedCandidate.unansweredQuestions || 0) > 0 ? "bg-amber-50 border-amber-200" : "bg-muted border-border/50"
+                )}>
                   <CardContent className="pt-6 text-center p-4">
-                    <p className="text-[10px] font-black uppercase text-muted-foreground mb-1">Total</p>
-                    <p className="text-3xl font-black">{selectedCandidate.totalQuestions}</p>
+                    <p className={cn(
+                      "text-[10px] font-black uppercase mb-1",
+                      (selectedCandidate.unansweredQuestions || 0) > 0 ? "text-amber-600" : "text-muted-foreground"
+                    )}>Unanswered</p>
+                    <p className={cn(
+                      "text-3xl font-black",
+                      (selectedCandidate.unansweredQuestions || 0) > 0 ? "text-amber-600" : ""
+                    )}>{selectedCandidate.unansweredQuestions || 0}</p>
                   </CardContent>
                 </Card>
                 <Card className={cn(
@@ -742,7 +761,7 @@ export default function AssessmentResults() {
                         item.selectedAnswer === item.correctAnswer 
                           ? "border-l-success bg-success/5" 
                           : item.selectedAnswer === null 
-                            ? "border-l-muted bg-muted/20" 
+                            ? "border-l-amber-500 bg-amber-50/30" 
                             : "border-l-destructive bg-destructive/5"
                       )}>
                         <CardHeader className="pb-2">
@@ -754,6 +773,21 @@ export default function AssessmentResults() {
                               <span className="text-[10px] font-bold bg-primary/10 text-primary px-1.5 py-0.5 rounded uppercase">
                                 {getDomainName(item.domain)}
                               </span>
+                              {item.selectedAnswer === null && (
+                                <Badge variant="outline" className="text-[9px] bg-amber-100 text-amber-700 border-amber-200 font-black h-5 px-1.5">
+                                  NOT ANSWERED
+                                </Badge>
+                              )}
+                              {item.selectedAnswer === item.correctAnswer && (
+                                <Badge variant="outline" className="text-[9px] bg-green-100 text-green-700 border-green-200 font-black h-5 px-1.5">
+                                  CORRECT
+                                </Badge>
+                              )}
+                              {item.selectedAnswer !== null && item.selectedAnswer !== item.correctAnswer && (
+                                <Badge variant="outline" className="text-[9px] bg-red-100 text-red-700 border-red-200 font-black h-5 px-1.5">
+                                  INCORRECT
+                                </Badge>
+                              )}
                             </div>
                             <Badge variant="outline" className="text-[10px] capitalize">
                               {item.difficulty}
@@ -763,7 +797,7 @@ export default function AssessmentResults() {
                             {item.questionText}
                           </CardTitle>
                         </CardHeader>
-                        <CardContent className="space-y-3 pt-2">
+                        <CardContent className="space-y-4 pt-2">
                           <div className="grid gap-2">
                             {item.options.map((option, optIdx) => (
                               <div 
@@ -778,16 +812,38 @@ export default function AssessmentResults() {
                                 )}
                               >
                                 <div className="flex items-center gap-3">
-                                  <span className="w-5 h-5 rounded-full bg-muted flex items-center justify-center text-[10px] font-bold shrink-0">
+                                  <span className={cn(
+                                    "w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0",
+                                    optIdx === item.correctAnswer ? "bg-success text-white" : "bg-muted"
+                                  )}>
                                     {String.fromCharCode(65 + optIdx)}
                                   </span>
                                   {option}
                                 </div>
-                                {optIdx === item.correctAnswer && <CheckCircle className="h-4 w-4 shrink-0" />}
-                                {optIdx === item.selectedAnswer && optIdx !== item.correctAnswer && <XCircleIcon className="h-4 w-4 shrink-0" />}
+                                <div className="flex items-center gap-2">
+                                  {optIdx === item.correctAnswer && (
+                                    <span className="text-[9px] font-black uppercase text-success mr-2">Correct Answer</span>
+                                  )}
+                                  {optIdx === item.selectedAnswer && (
+                                    <span className={cn(
+                                      "text-[9px] font-black uppercase mr-2",
+                                      optIdx === item.correctAnswer ? "text-success" : "text-destructive"
+                                    )}>
+                                      {optIdx === item.correctAnswer ? "Your Choice" : "Candidate Selection"}
+                                    </span>
+                                  )}
+                                  {optIdx === item.correctAnswer && <CheckCircle className="h-4 w-4 shrink-0" />}
+                                  {optIdx === item.selectedAnswer && optIdx !== item.correctAnswer && <XCircleIcon className="h-4 w-4 shrink-0" />}
+                                </div>
                               </div>
                             ))}
                           </div>
+                          {item.selectedAnswer === null && (
+                            <div className="p-2 bg-amber-50 border border-amber-100 rounded text-[11px] text-amber-700 font-medium flex items-center gap-2">
+                              <AlertCircle className="h-3.5 w-3.5" />
+                              Candidate did not provide an answer for this question.
+                            </div>
+                          )}
                         </CardContent>
                       </Card>
                     ))}

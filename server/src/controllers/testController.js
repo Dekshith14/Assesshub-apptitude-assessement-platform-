@@ -68,7 +68,7 @@ async function evaluateAndSaveResult(candidateId, assessmentId, attemptId, submi
         domainScores[dKey].total++;
 
         const response = responseMap.get(q.id);
-        if (response) {
+        if (response && response.selected_answer !== null && response.selected_answer !== undefined) {
             if (response.selected_answer === q.correct_answer) {
                 stats.correctAnswers++;
                 domainScores[dKey].correct++;
@@ -309,10 +309,16 @@ export const getTestByToken = async (req, res, next) => {
         // ── Step 9: Compute time remaining ─────────────────────────────────
         let timeRemaining = candidateAssessment.duration_minutes * 60;
         if (attempt.started_at) {
-            const endTime = new Date(attempt.expires_at || (
-                new Date(attempt.started_at).getTime() + candidateAssessment.duration_minutes * 60 * 1000
-            ));
+            // Use the stored expires_at which is already capped by available_until
+            const endTime = new Date(attempt.expires_at);
             timeRemaining = Math.max(0, Math.floor((endTime.getTime() - Date.now()) / 1000));
+        } else {
+            // Not started yet: if they only have (e.g.) 5 mins left in the overall window, 
+            // even if duration is 60, they should see 5 mins.
+            if (candidateAssessment.available_until) {
+                const windowRemaining = Math.max(0, Math.floor((new Date(candidateAssessment.available_until).getTime() - Date.now()) / 1000));
+                timeRemaining = Math.min(timeRemaining, windowRemaining);
+            }
         }
 
         // ── Step 10: Build response ─────────────────────────────────────────
@@ -395,7 +401,7 @@ export const startTest = async (req, res, next) => {
         }
 
         // Transition to in_progress (idempotent — safe to call multiple times)
-        const updatedAttempt = await TestAttempt.startAttempt(attempt.id, assessment.duration_minutes);
+        const updatedAttempt = await TestAttempt.startAttempt(attempt.id, assessment.duration_minutes, assessment.available_until);
 
         // Also update candidate status for backward compatibility
         if (candidate.status === 'pending') {
