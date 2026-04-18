@@ -484,9 +484,12 @@ export default function Assessments() {
                                 setAssessments(prev => prev.map(a => 
                                   a.id === assessment.id ? { 
                                     ...a, 
-                                    duration_minutes: updates.durationMinutes, 
+                                    duration_minutes: updates.durationMinutes,
+                                    durationMinutes: updates.durationMinutes,
                                     available_from: updates.availableFrom, 
-                                    available_until: updates.availableUntil 
+                                    availableFrom: updates.availableFrom,
+                                    available_until: updates.availableUntil,
+                                    availableUntil: updates.availableUntil
                                   } : a
                                 ));
                                 toast({ title: 'Assessment updated', description: 'Changes saved successfully.' });
@@ -694,10 +697,16 @@ export default function Assessments() {
                             };
                             await assessmentsAPI.update(selectedAssessment.id, updates);
                             toast({ title: 'Availability updated', description: 'Changes saved successfully.' });
+                            const localUpdates = {
+                              availableFrom: updates.availableFrom,
+                              available_from: updates.availableFrom,
+                              availableUntil: updates.availableUntil,
+                              available_until: updates.availableUntil
+                            };
                             setAssessments(prev => prev.map(a => 
-                              a.id === selectedAssessment.id ? { ...a, ...updates } : a
+                              a.id === selectedAssessment.id ? { ...a, ...localUpdates } : a
                             ));
-                            setSelectedAssessment(prev => prev ? { ...prev, ...updates } : null);
+                            setSelectedAssessment(prev => prev ? { ...prev, ...localUpdates } : null);
                             setIsEditingAvailability(false);
                           } catch (err) {
                             toast({ title: 'Error', description: 'Failed to save availability settings.', variant: 'destructive' });

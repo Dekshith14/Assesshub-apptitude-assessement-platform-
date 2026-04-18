@@ -168,6 +168,8 @@ export const updateAssessment = async (req, res, next) => {
         if (availableFrom !== undefined) updates.available_from = availableFrom;
         if (availableUntil !== undefined) updates.available_until = availableUntil;
 
+        console.log(`[AssessmentUpdate] ID: ${id}, Updates Received:`, JSON.stringify(updates, null, 2));
+
         const assessment = await Assessment.updateAssessment(id, isSuperAdmin ? null : tenantId, updates);
 
         if (!assessment) {
@@ -308,9 +310,10 @@ export const sendAssessmentEmails = async (req, res, next) => {
 
         const assessment = await Assessment.findAssessmentById(id, isSuperAdmin ? null : tenantId);
         if (!assessment) {
+            console.error(`[InviteError] Assessment ${id} not found for user ${req.auth.userId} (Tenant: ${tenantId}, SuperAdmin: ${isSuperAdmin})`);
             return res.status(404).json({
                 success: false,
-                message: 'Assessment not found or access denied'
+                message: `Assessment not found or access denied (ID: ${id})`
             });
         }
 

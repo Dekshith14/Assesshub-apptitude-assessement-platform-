@@ -115,7 +115,8 @@ export const findAssessmentByShareToken = async (shareToken) => {
         `SELECT * FROM assessments 
          WHERE share_token = $1 
          AND is_active = true 
-         AND (expires_at IS NULL OR expires_at > NOW())`,
+         AND (expires_at IS NULL OR expires_at > NOW())
+         AND (available_until IS NULL OR available_until > NOW())`,
         [shareToken]
     );
     return result.rows[0];
@@ -188,6 +189,7 @@ export const updateAssessment = async (id, tenantId, updates) => {
         values.push(tenantId);
     }
 
+    console.log(`[AssessmentModel] Executing Update Query: ${queryText}`, values);
     const result = await query(
         `${queryText} RETURNING *`,
         values
