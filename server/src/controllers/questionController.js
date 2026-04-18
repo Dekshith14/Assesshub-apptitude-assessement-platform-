@@ -184,6 +184,9 @@ export const updateQuestion = async (req, res, next) => {
         const { domain, domainId, questionText, options, correctAnswer, difficulty } = req.body;
         const { tenantId, roles } = req.auth;
         const isSuperAdmin = roles.includes('SUPER_ADMIN');
+        // #region agent log
+        fetch('http://127.0.0.1:7732/ingest/16e67531-3ed4-47fa-ab85-13d213e24c55',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'c8d619'},body:JSON.stringify({sessionId:'c8d619',runId:'pre-fix',hypothesisId:'H1',location:'questionController.js:updateQuestion:entry',message:'Question update payload received',data:{id,tenantId,isSuperAdmin,hasDomainId:domainId!==undefined,hasQuestionText:questionText!==undefined,optionsCount:Array.isArray(options)?options.length:null,correctAnswer,difficulty},timestamp:Date.now()})}).catch(()=>{});
+        // #endregion
 
         const updates = {
             domain,
@@ -206,6 +209,9 @@ export const updateQuestion = async (req, res, next) => {
         Object.keys(updates).forEach(key => updates[key] === undefined && delete updates[key]);
 
         const question = await Question.updateQuestion(id, isSuperAdmin ? null : tenantId, updates);
+        // #region agent log
+        fetch('http://127.0.0.1:7732/ingest/16e67531-3ed4-47fa-ab85-13d213e24c55',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'c8d619'},body:JSON.stringify({sessionId:'c8d619',runId:'pre-fix',hypothesisId:'H1',location:'questionController.js:updateQuestion:result',message:'Question update result',data:{id,updated:!!question,returnedQuestionId:question?.id||null,returnedDomainId:question?.domain_id||null},timestamp:Date.now()})}).catch(()=>{});
+        // #endregion
 
         if (!question) {
             return res.status(404).json({

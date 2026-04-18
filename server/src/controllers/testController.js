@@ -320,6 +320,9 @@ export const getTestByToken = async (req, res, next) => {
                 timeRemaining = Math.min(timeRemaining, windowRemaining);
             }
         }
+        // #region agent log
+        fetch('http://127.0.0.1:7732/ingest/16e67531-3ed4-47fa-ab85-13d213e24c55',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'c8d619'},body:JSON.stringify({sessionId:'c8d619',runId:'pre-fix',hypothesisId:'H3',location:'testController.js:getTestByToken:timer',message:'Timer calculation snapshot',data:{tokenType:'candidate',attemptStatus:attempt.attempt_status,startedAt:attempt.started_at,attemptExpiresAt:attempt.expires_at,availableUntil:candidateAssessment.available_until,durationMinutes:candidateAssessment.duration_minutes,timeRemaining},timestamp:Date.now()})}).catch(()=>{});
+        // #endregion
 
         // ── Step 10: Build response ─────────────────────────────────────────
         const securityConfig = {
@@ -402,6 +405,9 @@ export const startTest = async (req, res, next) => {
 
         // Transition to in_progress (idempotent — safe to call multiple times)
         const updatedAttempt = await TestAttempt.startAttempt(attempt.id, assessment.duration_minutes, assessment.available_until);
+        // #region agent log
+        fetch('http://127.0.0.1:7732/ingest/16e67531-3ed4-47fa-ab85-13d213e24c55',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'c8d619'},body:JSON.stringify({sessionId:'c8d619',runId:'pre-fix',hypothesisId:'H3',location:'testController.js:startTest:attempt',message:'Attempt start timing persisted',data:{attemptId:attempt.id,durationMinutes:assessment.duration_minutes,availableUntil:assessment.available_until,startedAt:updatedAttempt?.started_at||null,expiresAt:updatedAttempt?.expires_at||null},timestamp:Date.now()})}).catch(()=>{});
+        // #endregion
 
         // Also update candidate status for backward compatibility
         if (candidate.status === 'pending') {

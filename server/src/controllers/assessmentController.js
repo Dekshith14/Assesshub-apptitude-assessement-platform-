@@ -155,6 +155,9 @@ export const updateAssessment = async (req, res, next) => {
         const { tenantId, roles } = req.auth;
         const isSuperAdmin = roles.includes('SUPER_ADMIN');
         const { title, description, instructions, durationMinutes, isActive, status, securityConfig, expiresAt, availableFrom, availableUntil } = req.body;
+        // #region agent log
+        fetch('http://127.0.0.1:7732/ingest/16e67531-3ed4-47fa-ab85-13d213e24c55',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'c8d619'},body:JSON.stringify({sessionId:'c8d619',runId:'pre-fix',hypothesisId:'H2',location:'assessmentController.js:updateAssessment:entry',message:'Assessment update payload received',data:{id,tenantId,isSuperAdmin,availableFrom,availableUntil,expiresAt,durationMinutes},timestamp:Date.now()})}).catch(()=>{});
+        // #endregion
 
         const updates = {};
         if (title !== undefined) updates.title = title;
@@ -167,10 +170,16 @@ export const updateAssessment = async (req, res, next) => {
         if (expiresAt !== undefined) updates.expires_at = expiresAt;
         if (availableFrom !== undefined) updates.available_from = availableFrom && availableFrom.trim() !== '' ? new Date(availableFrom).toISOString() : null;
         if (availableUntil !== undefined) updates.available_until = availableUntil && availableUntil.trim() !== '' ? new Date(availableUntil).toISOString() : null;
+        // #region agent log
+        fetch('http://127.0.0.1:7732/ingest/16e67531-3ed4-47fa-ab85-13d213e24c55',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'c8d619'},body:JSON.stringify({sessionId:'c8d619',runId:'pre-fix',hypothesisId:'H2',location:'assessmentController.js:updateAssessment:normalized',message:'Assessment update normalized fields',data:{id,available_from:updates.available_from??'__not_set__',available_until:updates.available_until??'__not_set__',expires_at:updates.expires_at??'__not_set__'},timestamp:Date.now()})}).catch(()=>{});
+        // #endregion
 
         console.log(`[AssessmentUpdate] ID: ${id}, Updates Received:`, JSON.stringify(updates, null, 2));
 
         const assessment = await Assessment.updateAssessment(id, isSuperAdmin ? null : tenantId, updates);
+        // #region agent log
+        fetch('http://127.0.0.1:7732/ingest/16e67531-3ed4-47fa-ab85-13d213e24c55',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'c8d619'},body:JSON.stringify({sessionId:'c8d619',runId:'pre-fix',hypothesisId:'H2',location:'assessmentController.js:updateAssessment:result',message:'Assessment update DB response',data:{id,updated:!!assessment,available_from:assessment?.available_from||null,available_until:assessment?.available_until||null,expires_at:assessment?.expires_at||null},timestamp:Date.now()})}).catch(()=>{});
+        // #endregion
 
         if (!assessment) {
             return res.status(404).json({
@@ -323,6 +332,9 @@ export const sendAssessmentEmails = async (req, res, next) => {
         const results = await Promise.allSettled(sendPromises);
         const succeeded = results.filter(r => r.status === 'fulfilled').length;
         const failed = results.filter(r => r.status === 'rejected').length;
+        // #region agent log
+        fetch('http://127.0.0.1:7732/ingest/16e67531-3ed4-47fa-ab85-13d213e24c55',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'c8d619'},body:JSON.stringify({sessionId:'c8d619',runId:'pre-fix',hypothesisId:'H4',location:'assessmentController.js:sendAssessmentEmails:result',message:'Invitation email send outcome',data:{assessmentId:id,total:emails.length,succeeded,failed,rejections:results.filter(r=>r.status==='rejected').map(r=>String(r.reason?.message||r.reason||'unknown')).slice(0,3)},timestamp:Date.now()})}).catch(()=>{});
+        // #endregion
 
         if (failed === emails.length) {
             return res.status(500).json({
