@@ -165,8 +165,8 @@ export const updateAssessment = async (req, res, next) => {
         if (status !== undefined) updates.status = status;
         if (securityConfig !== undefined) updates.security_config = securityConfig;
         if (expiresAt !== undefined) updates.expires_at = expiresAt;
-        if (availableFrom !== undefined) updates.available_from = availableFrom || null;
-        if (availableUntil !== undefined) updates.available_until = availableUntil || null;
+        if (availableFrom !== undefined) updates.available_from = availableFrom && availableFrom.trim() !== '' ? new Date(availableFrom).toISOString() : null;
+        if (availableUntil !== undefined) updates.available_until = availableUntil && availableUntil.trim() !== '' ? new Date(availableUntil).toISOString() : null;
 
         console.log(`[AssessmentUpdate] ID: ${id}, Updates Received:`, JSON.stringify(updates, null, 2));
 
@@ -316,7 +316,7 @@ export const sendAssessmentEmails = async (req, res, next) => {
             });
         }
 
-        const sendPromises = emails.map(email => 
+        const sendPromises = emails.map(email =>
             emailService.sendAssessmentLinkEmail(email, assessment.title, assessment.share_token)
         );
 

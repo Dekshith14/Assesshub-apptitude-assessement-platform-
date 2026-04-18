@@ -57,32 +57,13 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { format, parseISO } from 'date-fns';
 
-const formatToISOWithOffset = (dateString: string) => {
-    if (!dateString) return '';
-    // Create a date object from the input string and add the local timezone offset
-    const date = new Date(dateString);
-    if (isNaN(date.getTime())) return '';
-    
-    // To send to server with local offset:
-    const tzo = -date.getTimezoneOffset();
-    const dif = tzo >= 0 ? '+' : '-';
-    const pad = (num: number) => (num < 10 ? '0' : '') + num;
-    
-    return date.getFullYear() +
-        '-' + pad(date.getMonth() + 1) +
-        '-' + pad(date.getDate()) +
-        'T' + pad(date.getHours()) +
-        ':' + pad(date.getMinutes()) +
-        ':' + pad(date.getSeconds()) +
-        dif + pad(Math.floor(Math.abs(tzo) / 60)) +
-        ':' + pad(Math.abs(tzo) % 60);
-};
-
 const formatForDateTimeInput = (dateString: string | null | undefined) => {
   if (!dateString) return '';
   try {
     const date = new Date(dateString);
     if (isNaN(date.getTime())) return '';
+    
+    // Format as YYYY-MM-DDTHH:mm using local time
     const pad = (n: number) => String(n).padStart(2, '0');
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
   } catch (e) {
@@ -496,8 +477,8 @@ export default function Assessments() {
                               try {
                                 const updates = {
                                   durationMinutes: quickEditData!.duration,
-                                  availableFrom: quickEditData!.availableFrom ? formatToISOWithOffset(quickEditData!.availableFrom) : null,
-                                  availableUntil: quickEditData!.availableUntil ? formatToISOWithOffset(quickEditData!.availableUntil) : null
+                                  availableFrom: quickEditData!.availableFrom && quickEditData!.availableFrom.trim() !== '' ? quickEditData!.availableFrom : null,
+                                  availableUntil: quickEditData!.availableUntil && quickEditData!.availableUntil.trim() !== '' ? quickEditData!.availableUntil : null
                                 };
                                 await assessmentsAPI.update(assessment.id, updates);
                                 setAssessments(prev => prev.map(a => 
@@ -711,8 +692,8 @@ export default function Assessments() {
                           setSaveLoading(true);
                           try {
                             const updates: any = { 
-                              availableFrom: editedAvailability.from ? formatToISOWithOffset(editedAvailability.from) : null,
-                              availableUntil: editedAvailability.until ? formatToISOWithOffset(editedAvailability.until) : null
+                              availableFrom: editedAvailability.from || null,
+                              availableUntil: editedAvailability.until || null
                             };
                             await assessmentsAPI.update(selectedAssessment.id, updates);
                             toast({ title: 'Availability updated', description: 'Changes saved successfully.' });
@@ -981,3 +962,4 @@ export default function Assessments() {
     </DashboardLayout>
   );
 }
+

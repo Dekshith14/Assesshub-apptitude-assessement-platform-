@@ -30,9 +30,6 @@ export const createAssessment = async (userId, tenantId, role, title, descriptio
  * Role-aware retrieval of assessments based on hierarchy and tenant
  */
 export const findAssessmentsRoleAware = async (userId, tenantId, roles, managerId = null) => {
-    // Set session timezone to IST for accurate NOW() comparison
-    await query("SET TIME ZONE 'Asia/Kolkata'", []);
-
     // Auto-complete expired assessments before fetching
     await query(
         `UPDATE assessments 
