@@ -74,8 +74,7 @@ export const findDetailedResponsesByCandidateId = async (candidateId) => {
             q.domain, 
             q.difficulty,
             r.selected_answer,
-            r.answered_at,
-            CASE WHEN r.selected_answer IS NULL THEN false ELSE true END as answered
+            r.answered_at
          FROM candidates c
          JOIN assessment_questions aq ON c.assessment_id = aq.assessment_id
          JOIN questions q ON aq.question_id = q.id
@@ -84,8 +83,5 @@ export const findDetailedResponsesByCandidateId = async (candidateId) => {
          ORDER BY aq.question_order ASC, q.created_at ASC`,
         [candidateId]
     );
-    return result.rows.map(row => ({
-        ...row,
-        selected_answer: row.selected_answer === undefined ? null : row.selected_answer
-    }));
+    return result.rows;
 };

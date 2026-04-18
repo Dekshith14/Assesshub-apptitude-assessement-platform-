@@ -5,25 +5,19 @@ dotenv.config();
 
 const transporter = nodemailer.createTransport({
     host: process.env.SMTP_HOST,
-    port: process.env.SMTP_PORT, // 587
-    secure: false, 
-    requireTLS: true,
+    port: process.env.SMTP_PORT,
+    secure: process.env.SMTP_PORT == 465, // true for 465, false for other ports
     auth: {
         user: process.env.SMTP_USER,
         pass: process.env.SMTP_PASS,
     },
-    tls: {
-        rejectUnauthorized: false
-    }
 });
-
-const SMTP_FROM = process.env.SMTP_FROM || `"XeSkillz" <${process.env.SMTP_USER}>`;
 
 export const sendVerificationEmail = async (email, token) => {
     const verificationLink = `${process.env.FRONTEND_URL}/verify?token=${token}`;
 
     const mailOptions = {
-        from: SMTP_FROM,
+        from: `"XeSkillz" <${process.env.SMTP_USER}>`,
         to: email,
         subject: 'Verify your email - XeSkillz',
         html: `
@@ -49,7 +43,7 @@ export const sendPasswordResetEmail = async (email, token) => {
     const resetLink = `${process.env.FRONTEND_URL}/reset-password?token=${token}`;
 
     const mailOptions = {
-        from: SMTP_FROM,
+        from: `"XeSkillz" <${process.env.SMTP_USER}>`,
         to: email,
         subject: 'Reset your password - XeSkillz',
         html: `
@@ -75,7 +69,7 @@ export const sendCredentialsEmail = async (email, temporaryPassword) => {
     const loginLink = `${process.env.FRONTEND_URL}/auth`;
 
     const mailOptions = {
-        from: SMTP_FROM,
+        from: `"XeSkillz" <${process.env.SMTP_USER}>`,
         to: email,
         subject: 'Your XeSkillz Account Credentials',
         html: `
@@ -104,7 +98,7 @@ export const sendAssessmentLinkEmail = async (email, assessmentTitle, shareToken
     const assessmentLink = `${process.env.FRONTEND_URL}/test/${shareToken}`;
 
     const mailOptions = {
-        from: SMTP_FROM,
+        from: `"XeSkillz" <${process.env.SMTP_USER}>`,
         to: email,
         subject: `Assessment Invite: ${assessmentTitle} - XeSkillz`,
         html: `

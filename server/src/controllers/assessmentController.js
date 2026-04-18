@@ -301,32 +301,35 @@ export const sendAssessmentEmails = async (req, res, next) => {
         const { tenantId, roles } = req.auth;
         const isSuperAdmin = roles.includes('SUPER_ADMIN');
 
+        if (!emails || !Array.isArray(emails) || emails.length === 0) {
+            return res.status(400).json({
+                success: false,
+                message: 'Emails array is required'
+            });
+        }
+
         const assessment = await Assessment.findAssessmentById(id, isSuperAdmin ? null : tenantId);
         if (!assessment) {
+            console.error(`[InviteError] Assessment ${id} not found for user ${req.auth.userId} (Tenant: ${tenantId}, SuperAdmin: ${isSuperAdmin})`);
             return res.status(404).json({
                 success: false,
                 message: `Assessment not found or access denied (ID: ${id})`
             });
         }
 
-        const results = [];
-        for (const email of emails) {
-            try {
-                await emailService.sendAssessmentLinkEmail(email, assessment.title, assessment.share_token);
-                results.push({ email, status: 'sent' });
-            } catch (smtpErr) {
-                console.error(`[SMTP Error] Failed to send to ${email}:`, smtpErr);
-                return res.status(500).json({ 
-                    success: false, 
-                    message: `SMTP Error (${email}): ${smtpErr.message || 'Unknown transport error'}`
-                });
-            }
-        }
+        // Send emails in background
+        const sendPromises = emails.map(email => 
+            emailService.sendAssessmentLinkEmail(email, assessment.title, assessment.share_token)
+                .catch(err => console.error(`Failed to send assessment email to ${email}:`, err))
+        );
+
+        // We don't await all to prevent blocking, but we can await for initial success if needed
+        // For now, let's just trigger them
+        Promise.all(sendPromises);
 
         res.json({
             success: true,
-            data: results,
-            message: `Successfully processed ${results.length} invitations`
+            message: `Invitation emails sent to ${emails.length} recipients`
         });
     } catch (error) {
         next(error);

@@ -69,12 +69,12 @@ export const findQuestionsByTenantId = async (tenantId, filters = {}) => {
     return result.rows;
 };
 
-export const createQuestion = async (userId, tenantId, domain, questionText, options, correctAnswer, difficulty = 'medium', domainId = null, managerId = null, timer = null) => {
+export const createQuestion = async (userId, tenantId, domain, questionText, options, correctAnswer, difficulty = 'medium', domainId = null, managerId = null) => {
     const result = await query(
-        `INSERT INTO questions (created_by, tenant_id, domain, question_text, options, correct_answer, difficulty, domain_id, created_by_manager_id, timer)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        `INSERT INTO questions (created_by, tenant_id, domain, question_text, options, correct_answer, difficulty, domain_id, created_by_manager_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
          RETURNING *`,
-        [userId, tenantId, domain, questionText, JSON.stringify(options), correctAnswer, difficulty, domainId, managerId || userId, timer]
+        [userId, tenantId, domain, questionText, JSON.stringify(options), correctAnswer, difficulty, domainId, managerId || userId]
     );
     return result.rows[0];
 };
@@ -271,10 +271,6 @@ export const updateQuestion = async (id, tenantId, updates) => {
         fields.push(`difficulty = $${paramCount++}`);
         values.push(updates.difficulty);
     }
-    if (updates.timer !== undefined) {
-        fields.push(`timer = $${paramCount++}`);
-        values.push(updates.timer);
-    }
 
     if (fields.length === 0) return null;
 
@@ -391,8 +387,8 @@ export const bulkCreateQuestions = async (questions, tenantId, managerId = null)
     const placeholders = [];
 
     questions.forEach((q, index) => {
-        const offset = index * 10;
-        placeholders.push(`($${offset + 1}, $${offset + 2}, $${offset + 3}, $${offset + 4}, $${offset + 5}, $${offset + 6}, $${offset + 7}, $${offset + 8}, $${offset + 9}, $${offset + 10})`);
+        const offset = index * 9;
+        placeholders.push(`($${offset + 1}, $${offset + 2}, $${offset + 3}, $${offset + 4}, $${offset + 5}, $${offset + 6}, $${offset + 7}, $${offset + 8}, $${offset + 9})`);
         values.push(
             q.userId,
             tenantId,
@@ -402,8 +398,7 @@ export const bulkCreateQuestions = async (questions, tenantId, managerId = null)
             q.correct_answer,
             q.difficulty || 'medium',
             q.domain_id || null,
-            managerId || q.userId,
-            q.timer || null
+            managerId || q.userId
         );
     });
 

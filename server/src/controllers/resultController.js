@@ -127,8 +127,7 @@ export const getDetailedResult = async (req, res, next) => {
                 selectedAnswer: r.selected_answer,
                 domain: r.domain,
                 difficulty: r.difficulty,
-                answeredAt: r.answered_at,
-                answered: r.answered || false
+                answeredAt: r.answered_at
             }))
         });
     } catch (error) {

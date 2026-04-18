@@ -42,13 +42,13 @@ export const findAssessmentsRoleAware = async (userId, tenantId, roles, managerI
         []
     );
 
+    let queryText;
+    let params;
+
     if (roles.includes('SUPER_ADMIN')) {
         // Global view for Super Admins
         queryText = `
-            SELECT a.*, 
-                   a.available_from AT TIME ZONE 'UTC' AT TIME ZONE 'IST' AS activation_window,
-                   a.available_until AT TIME ZONE 'UTC' AT TIME ZONE 'IST' AS expiration_window,
-                   u.full_name AS creator_name, u.email AS creator_email
+            SELECT a.*, u.full_name AS creator_name, u.email AS creator_email
             FROM assessments a
             LEFT JOIN users u ON u.id = a.created_by
             ORDER BY a.created_at DESC`;
@@ -56,22 +56,16 @@ export const findAssessmentsRoleAware = async (userId, tenantId, roles, managerI
     } else if (roles.includes('ADMIN')) {
         // Admin sees all in their tenant
         queryText = `
-            SELECT a.*, 
-                   a.available_from AT TIME ZONE 'UTC' AT TIME ZONE 'IST' AS activation_window,
-                   a.available_until AT TIME ZONE 'UTC' AT TIME ZONE 'IST' AS expiration_window,
-                   u.full_name AS creator_name, u.email AS creator_email
+            SELECT a.*, u.full_name AS creator_name, u.email AS creator_email
             FROM assessments a
             LEFT JOIN users u ON u.id = a.created_by
             WHERE a.tenant_id = $1
             ORDER BY a.created_at DESC`;
         params = [tenantId];
     } else if (roles.includes('MANAGER')) {
-        // Hierarchy visibility for Managers
+        // Hierarchy visibility for Managers (see their own and their recruiters')
         queryText = `
-            SELECT a.*, 
-                   a.available_from AT TIME ZONE 'UTC' AT TIME ZONE 'IST' AS activation_window,
-                   a.available_until AT TIME ZONE 'UTC' AT TIME ZONE 'IST' AS expiration_window,
-                   u.full_name AS creator_name, u.email AS creator_email
+            SELECT a.*, u.full_name AS creator_name, u.email AS creator_email
             FROM assessments a
             LEFT JOIN users u ON u.id = a.created_by
             WHERE a.tenant_id = $1
@@ -81,10 +75,7 @@ export const findAssessmentsRoleAware = async (userId, tenantId, roles, managerI
     } else if (roles.includes('RECRUITER')) {
         // Recruiter sees their own and what their manager created
         queryText = `
-            SELECT a.*, 
-                   a.available_from AT TIME ZONE 'UTC' AT TIME ZONE 'IST' AS activation_window,
-                   a.available_until AT TIME ZONE 'UTC' AT TIME ZONE 'IST' AS expiration_window,
-                   u.full_name AS creator_name, u.email AS creator_email
+            SELECT a.*, u.full_name AS creator_name, u.email AS creator_email
             FROM assessments a
             LEFT JOIN users u ON u.id = a.created_by
             WHERE a.tenant_id = $1
@@ -94,10 +85,7 @@ export const findAssessmentsRoleAware = async (userId, tenantId, roles, managerI
     } else {
         // Others see only their own
         queryText = `
-            SELECT a.*, 
-                   a.available_from AT TIME ZONE 'UTC' AT TIME ZONE 'IST' AS activation_window,
-                   a.available_until AT TIME ZONE 'UTC' AT TIME ZONE 'IST' AS expiration_window,
-                   u.full_name AS creator_name, u.email AS creator_email
+            SELECT a.*, u.full_name AS creator_name, u.email AS creator_email
             FROM assessments a
             LEFT JOIN users u ON u.id = a.created_by
             WHERE a.tenant_id = $1 AND a.created_by = $2
@@ -110,14 +98,7 @@ export const findAssessmentsRoleAware = async (userId, tenantId, roles, managerI
 };
 
 export const findAssessmentById = async (id, tenantId = null) => {
-    let queryText = `
-        SELECT a.*, 
-               a.available_from AT TIME ZONE 'UTC' AT TIME ZONE 'IST' AS activation_window,
-               a.available_until AT TIME ZONE 'UTC' AT TIME ZONE 'IST' AS expiration_window,
-               u.full_name as creator_name, u.email as creator_email 
-        FROM assessments a 
-        LEFT JOIN users u ON a.created_by = u.id 
-        WHERE a.id = $1`;
+    let queryText = 'SELECT a.*, u.full_name as creator_name, u.email as creator_email FROM assessments a LEFT JOIN users u ON a.created_by = u.id WHERE a.id = $1';
     const params = [id];
 
     if (tenantId) {

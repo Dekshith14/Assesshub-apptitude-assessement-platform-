@@ -55,7 +55,7 @@ export const getQuestions = async (req, res, next) => {
 
 export const createQuestion = async (req, res, next) => {
     try {
-        const { domain, domainId, questionText, options, correctAnswer, difficulty, timer } = req.body;
+        const { domain, domainId, questionText, options, correctAnswer, difficulty } = req.body;
         const { userId, tenantId, managerId } = req.auth;
 
         // Validate input
@@ -75,8 +75,7 @@ export const createQuestion = async (req, res, next) => {
             correctAnswer,
             difficulty,
             domainId || null,
-            managerId,
-            timer
+            managerId
         );
 
         res.status(201).json({
@@ -182,7 +181,7 @@ export const deleteQuestion = async (req, res, next) => {
 export const updateQuestion = async (req, res, next) => {
     try {
         const { id } = req.params;
-        const { domain, domainId, questionText, options, correctAnswer, difficulty, timer } = req.body;
+        const { domain, domainId, questionText, options, correctAnswer, difficulty } = req.body;
         const { tenantId, roles } = req.auth;
         const isSuperAdmin = roles.includes('SUPER_ADMIN');
 
@@ -192,8 +191,7 @@ export const updateQuestion = async (req, res, next) => {
             question_text: questionText,
             options,
             correct_answer: correctAnswer,
-            difficulty,
-            timer
+            difficulty
         };
 
         // Sync domain slug if only id is provided
