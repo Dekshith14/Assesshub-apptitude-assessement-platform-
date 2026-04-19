@@ -113,8 +113,8 @@ export default function CandidateDetailDialog({ candidate, open, onOpenChange }:
   }, [open, candidate]);
 
   const processScores = (rawScores: Record<string, any>) => {
-    const scores = Object.entries(rawScores).map(
-      ([domain, val]) => {
+    const scores = Object.entries(rawScores)
+      .map(([domain, val]) => {
         if (typeof val === 'number') {
           return { domain, score: 0, total: 0, percentage: val };
         }
@@ -130,8 +130,8 @@ export default function CandidateDetailDialog({ candidate, open, onOpenChange }:
           total: total,
           percentage: percentage,
         };
-      }
-    );
+      })
+      .filter(s => s.total > 0 || s.percentage > 0);
     setDomainScores(scores);
   };
 

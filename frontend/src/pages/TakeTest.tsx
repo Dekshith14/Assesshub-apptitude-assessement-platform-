@@ -107,7 +107,7 @@ export default function TakeTest() {
   // Security & Anti-cheating state
   const [violationCount, setViolationCount] = useState(0);
   const [showWarningDialog, setShowWarningDialog] = useState(false);
-  const [warningType, setWarningType] = useState<'tab_switch' | 'fullscreen_exit' | 'forbidden_action' | 'resize' | 'devtools' | 'printscreen' | null>(null);
+  const [warningType, setWarningType] = useState<'tab_switch' | 'fullscreen_exit' | 'forbidden_action' | 'resize' | 'devtools' | 'printscreen' | 'page_reload' | null>(null);
   const [fullscreenWarningShown, setFullscreenWarningShown] = useState(false);
 
   // Refs — always hold the latest values so event-listener callbacks never go stale
@@ -185,7 +185,7 @@ export default function TakeTest() {
   // Stable violation handler
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const handleViolation = useCallback(async (
-    type: 'tab_switch' | 'fullscreen_exit' | 'forbidden_action' | 'resize' | 'devtools' | 'printscreen',
+    type: 'tab_switch' | 'fullscreen_exit' | 'forbidden_action' | 'resize' | 'devtools' | 'printscreen' | 'page_reload',
     metadata: Record<string, unknown> = {}
   ) => {
     const cfg = securityConfigRef.current;
@@ -204,7 +204,7 @@ export default function TakeTest() {
     if (showWarningDialogRef.current && type !== 'forbidden_action') return;
 
     let newCount = violationCountRef.current;
-    if (type === 'tab_switch' || type === 'fullscreen_exit' || type === 'resize' || type === 'devtools' || type === 'printscreen') {
+    if (type === 'tab_switch' || type === 'fullscreen_exit' || type === 'resize' || type === 'devtools' || type === 'printscreen' || type === 'page_reload') {
       newCount = violationCountRef.current + 1;
       violationCountRef.current = newCount;
     }
@@ -219,7 +219,7 @@ export default function TakeTest() {
       console.error('Error logging violation:', err);
     }
 
-    if (type === 'tab_switch' || type === 'fullscreen_exit' || type === 'resize' || type === 'devtools' || type === 'printscreen') {
+    if (type === 'tab_switch' || type === 'fullscreen_exit' || type === 'resize' || type === 'devtools' || type === 'printscreen' || type === 'page_reload') {
       const maxWarnings = Number(cfg.maxTabSwitchWarnings || 3);
       const autoSubmit = cfg.autoSubmitOnViolation === true || String(cfg.autoSubmitOnViolation) === 'true';
 
@@ -272,6 +272,11 @@ export default function TakeTest() {
       if (e.key === 'F12' || (e.ctrlKey && e.shiftKey && (e.key === 'I' || e.key === 'J' || e.key === 'C'))) {
         handleViolation('forbidden_action', { action: 'devtools_shortcut', key: e.key });
       }
+      // Detect reload shortcuts: F5, Ctrl+R, Ctrl+Shift+R
+      if (e.key === 'F5' || (e.ctrlKey && e.key === 'r') || (e.ctrlKey && e.shiftKey && e.key === 'R')) {
+        e.preventDefault();
+        handleViolation('page_reload', { action: 'reload_shortcut', key: e.key });
+      }
     };
 
     let devtoolsDetectionInterval: NodeJS.Timeout;
@@ -284,6 +289,15 @@ export default function TakeTest() {
       }, 3000);
     }
 
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (!testCompletedRef.current && !isSubmittingRef.current) {
+        e.preventDefault();
+        e.returnValue = '';
+        return '';
+      }
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
     window.addEventListener('blur', handleBlur);
     window.addEventListener('focus', handleFocus);
     window.addEventListener('resize', handleResize);
@@ -292,6 +306,7 @@ export default function TakeTest() {
     document.addEventListener('fullscreenchange', handleFullscreenChange);
 
     return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
       window.removeEventListener('blur', handleBlur);
       window.removeEventListener('focus', handleFocus);
       window.removeEventListener('resize', handleResize);
@@ -331,11 +346,23 @@ export default function TakeTest() {
         return;
       }
 
-      const { candidate: candidateData, assessment: assessmentData, securityConfig: securityData, questions: questionsData, responses: responsesData, timeRemaining: time } = response.data;
+      const { candidate: candidateData, assessment: assessmentData, securityConfig: securityData, questions: questionsData, responses: responsesData, timeRemaining: time, violationCount: vCount } = response.data;
 
       setCandidate(candidateData);
       setAssessment(assessmentData);
       setSecurityConfig(securityData);
+      setViolationCount(vCount || 0);
+      violationCountRef.current = vCount || 0;
+
+      // Detection of refresh/re-entry
+      const sessionKey = `test_active_${token}`;
+      if (sessionStorage.getItem(sessionKey)) {
+        // If it was already active in this tab session, it's likely a refresh
+        handleViolation('page_reload');
+      } else {
+        // Mark as active for future refreshes
+        sessionStorage.setItem(sessionKey, 'true');
+      }
 
       // Sort by displayPosition to guarantee candidate-specific shuffle
       const sortedQuestions = [...questionsData].sort(
@@ -358,12 +385,21 @@ export default function TakeTest() {
         await testAPI.startTest(token!);
       }
 
+      if (candidateData.status === 'completed') {
+        setTestCompleted(true);
+        setTestResult({ stats: { submissionMode: 'manual' }, alreadyCompleted: true });
+        setLoading(false);
+        sessionStorage.removeItem(sessionKey);
+        return;
+      }
+
       setLoading(false);
     } catch (err: any) {
       if (err.response?.data?.completed) {
         setTestCompleted(true);
         setTestResult({ stats: { submissionMode: 'manual' }, alreadyCompleted: true });
         setLoading(false);
+        sessionStorage.removeItem(`test_active_${token}`);
         return;
       }
       const message = err.response?.data?.message || err.message || 'Failed to load test';
@@ -461,6 +497,7 @@ export default function TakeTest() {
       }
       setShowSubmitDialog(false);
       setShowWarningDialog(false);
+      sessionStorage.removeItem(`test_active_${token}`);
       toast({ title: 'Test submitted!', description: mode === 'auto' ? 'Test was auto-submitted due to time or violations.' : 'Your responses have been recorded.' });
     } catch (err: any) {
       isSubmittingRef.current = false;
@@ -662,6 +699,7 @@ export default function TakeTest() {
               {warningType === 'resize' && "Window resizing detected."}
               {warningType === 'devtools' && "Browser Developer Tools detected."}
               {warningType === 'printscreen' && "Screenshot attempt detected."}
+              {warningType === 'page_reload' && "Page refresh detected. Please do not refresh the test window."}
               <div className="mt-4 p-3 bg-destructive/10 rounded-lg text-destructive font-semibold text-center">Warning {violationCount} of {securityConfig?.maxTabSwitchWarnings}</div>
             </AlertDialogDescription>
           </AlertDialogHeader>

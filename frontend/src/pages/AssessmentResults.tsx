@@ -403,9 +403,12 @@ export default function AssessmentResults() {
                 <CardContent className="p-4 flex flex-col justify-center items-center h-full">
                   <p className="text-[10px] text-muted-foreground uppercase font-black tracking-widest mb-1">Average Score</p>
                   <p className="text-2xl font-black text-primary">
-                    {candidates.filter(c => c.status === 'completed').length > 0 
-                      ? Math.round(candidates.reduce((sum, c) => sum + (c.overallScore || 0), 0) / candidates.filter(c => c.status === 'completed').length)
-                      : 0}%
+                    {(() => {
+                      const completedWithScores = candidates.filter(c => c.status === 'completed' && c.overallScore !== null && !isNaN(Number(c.overallScore)));
+                      if (completedWithScores.length === 0) return '0%';
+                      const totalScore = completedWithScores.reduce((sum, c) => sum + Number(c.overallScore), 0);
+                      return Math.round(totalScore / completedWithScores.length) + '%';
+                    })()}
                   </p>
                 </CardContent>
               </Card>
@@ -711,7 +714,13 @@ export default function AssessmentResults() {
                   Domain-Wise Analysis
                 </h3>
                 <div className="grid gap-3">
-                  {selectedCandidate.domainScores && Object.entries(selectedCandidate.domainScores).map(([domain, scoreData]) => {
+                  {selectedCandidate.domainScores && Object.entries(selectedCandidate.domainScores)
+                    .filter(([_, scoreData]) => {
+                      const total = typeof scoreData === 'object' ? (scoreData as any).total : 0;
+                      const percentage = typeof scoreData === 'object' ? (scoreData as any).percentage : scoreData;
+                      return (total && total > 0) || (percentage && percentage > 0);
+                    })
+                    .map(([domain, scoreData]) => {
                     const isObject = typeof scoreData === 'object';
                     const percentage = isObject ? (scoreData as any).percentage : scoreData;
                     const correct = isObject ? (scoreData as any).correct : null;
@@ -724,7 +733,7 @@ export default function AssessmentResults() {
                           <span className="font-black text-primary">{percentage}%</span>
                         </div>
                         <Progress value={percentage} className="h-2 mb-2" />
-                        {isObject && (
+                        {isObject && total > 0 && (
                           <p className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider">
                             Performance: {correct} / {total} correct answers
                           </p>

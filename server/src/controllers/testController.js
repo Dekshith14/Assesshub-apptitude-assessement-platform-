@@ -324,7 +324,16 @@ export const getTestByToken = async (req, res, next) => {
         fetch('http://127.0.0.1:7732/ingest/16e67531-3ed4-47fa-ab85-13d213e24c55',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'c8d619'},body:JSON.stringify({sessionId:'c8d619',runId:'pre-fix',hypothesisId:'H3',location:'testController.js:getTestByToken:timer',message:'Timer calculation snapshot',data:{tokenType:'candidate',attemptStatus:attempt.attempt_status,startedAt:attempt.started_at,attemptExpiresAt:attempt.expires_at,availableUntil:candidateAssessment.available_until,durationMinutes:candidateAssessment.duration_minutes,timeRemaining},timestamp:Date.now()})}).catch(()=>{});
         // #endregion
 
-        // ── Step 10: Build response ─────────────────────────────────────────
+        // ── Step 10: Fetch violation count ──────────────────────────────────
+        const violationResult = await query(
+            `SELECT COUNT(*) as count FROM test_violations 
+             WHERE candidate_id = $1 AND assessment_id = $2 
+             AND violation_type IN ('tab_switch', 'fullscreen_exit', 'resize', 'devtools', 'printscreen', 'page_reload')`,
+            [candidate.id, candidateAssessment.id]
+        );
+        const violationCount = parseInt(violationResult.rows[0].count, 10);
+
+        // ── Step 11: Build response ─────────────────────────────────────────
         const securityConfig = {
             ...DEFAULT_SECURITY_CONFIG,
             ...(typeof candidateAssessment.security_config === 'string'
@@ -351,6 +360,7 @@ export const getTestByToken = async (req, res, next) => {
                     instructions: candidateAssessment.instructions
                 },
                 securityConfig,
+                violationCount,
                 questions: displayQuestions,
                 responses: responses.map(r => ({
                     questionId: r.question_id,

@@ -520,37 +520,46 @@ export default function Assessments() {
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="bg-primary/5 p-3 rounded-xl border border-primary/10">
-                        <span className="text-[9px] font-black uppercase text-primary/60 block mb-1 tracking-widest">Activation Window</span>
-                        <div className="text-xs font-black flex items-center gap-1.5 text-primary truncate">
-                          <Clock className="h-3.5 w-3.5 shrink-0" />
-                          {assessment.available_from ? format(new Date(assessment.available_from), 'MMM d, @ HH:mm') : 'Anytime'}
+                        {/* Activation Window */}
+                        <div className="bg-primary/5 p-3 rounded-xl border border-primary/10 flex flex-col justify-between h-[68px]">
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="text-[9px] font-black uppercase text-primary/60 tracking-widest">Activation Window</span>
+                            {(!assessment.available_from || new Date(assessment.available_from) <= new Date()) && 
+                             (!assessment.available_until || new Date(assessment.available_until) >= new Date()) && (
+                              <Badge variant="outline" className="h-3.5 text-[7px] px-1 font-bold uppercase tracking-tighter border-primary/20 text-primary bg-primary/5">Active</Badge>
+                            )}
+                          </div>
+                          <div className="text-xs font-black flex items-center gap-1.5 text-primary truncate">
+                            <Clock className="h-3.5 w-3.5 shrink-0" />
+                            {assessment.available_from ? format(new Date(assessment.available_from), 'MMM d, @ HH:mm') : 'Anytime'}
+                          </div>
                         </div>
-                      </div>
-                      <div className={cn(
-                        "p-3 rounded-xl border",
-                        (assessment.available_until && new Date(assessment.available_until) < new Date()) 
-                          ? "bg-destructive/10 border-destructive/20" 
-                          : "bg-destructive/5 border-destructive/10"
-                      )}>
-                        <div className="flex items-center justify-between mb-1">
-                          <span className={cn(
-                            "text-[9px] font-black uppercase tracking-widest",
-                            (assessment.available_until && new Date(assessment.available_until) < new Date()) ? "text-destructive" : "text-destructive/60"
-                          )}>Expiration Window</span>
-                          {assessment.available_until && new Date(assessment.available_until) < new Date() && (
-                            <Badge variant="destructive" className="h-3 text-[7px] px-1 font-bold uppercase tracking-tighter">Expired</Badge>
-                          )}
-                        </div>
+
+                        {/* Expiration Window */}
                         <div className={cn(
-                          "text-xs font-black flex items-center gap-1.5 truncate",
-                          (assessment.available_until && new Date(assessment.available_until) < new Date()) ? "text-destructive" : "text-destructive"
+                          "p-3 rounded-xl border flex flex-col justify-between h-[68px]",
+                          (assessment.available_until && new Date(assessment.available_until) < new Date()) 
+                            ? "bg-destructive/10 border-destructive/20" 
+                            : "bg-destructive/5 border-destructive/10"
                         )}>
-                          <Calendar className="h-3.5 w-3.5 shrink-0" />
-                          {assessment.available_until ? format(new Date(assessment.available_until), 'MMM d, @ HH:mm') : 
-                           (assessment.expiresAt ? format(new Date(assessment.expiresAt), 'MMM d, @ HH:mm') : 'No Limit')}
+                          <div className="flex items-center justify-between mb-1">
+                            <span className={cn(
+                              "text-[9px] font-black uppercase tracking-widest",
+                              (assessment.available_until && new Date(assessment.available_until) < new Date()) ? "text-destructive" : "text-destructive/60"
+                            )}>Expiration Window</span>
+                            {assessment.available_until && new Date(assessment.available_until) < new Date() && (
+                              <Badge variant="destructive" className="h-3.5 text-[7px] px-1 font-bold uppercase tracking-tighter">Expired</Badge>
+                            )}
+                          </div>
+                          <div className={cn(
+                            "text-xs font-black flex items-center gap-1.5 truncate",
+                            (assessment.available_until && new Date(assessment.available_until) < new Date()) ? "text-destructive" : "text-destructive"
+                          )}>
+                            <Calendar className="h-3.5 w-3.5 shrink-0" />
+                            {assessment.available_until ? format(new Date(assessment.available_until), 'MMM d, @ HH:mm') : 
+                             (assessment.expiresAt ? format(new Date(assessment.expiresAt), 'MMM d, @ HH:mm') : 'No Limit')}
+                          </div>
                         </div>
-                      </div>
                       </div>
 
                       <div className="flex items-center justify-between pt-1">
@@ -859,22 +868,35 @@ export default function Assessments() {
                   Question Distribution
                 </h3>
                 <div className="grid grid-cols-1 gap-3">
-                  {Object.entries(selectedAssessment.questions_config || {}).map(([category, count]) => {
-                    const totalForCategory = typeof count === 'object' ? Object.values(count).reduce((a: any, b: any) => a + (Number(b) || 0), 0) : count;
+                  {Object.entries(selectedAssessment.questions_config || {})
+                    .filter(([_, count]) => {
+                      const total = typeof count === 'object' && count !== null
+                        ? Object.values(count as object).reduce((a: number, b: any) => a + (Number(b) || 0), 0) 
+                        : (Number(count) || 0);
+                      return (total as number) > 0;
+                    })
+                    .map(([category, count]) => {
+                    const totalForCategory = typeof count === 'object' && count !== null 
+                      ? Object.values(count as object).reduce((a: number, b: any) => a + (Number(b) || 0), 0) 
+                      : (Number(count) || 0);
+                    const domainName = domains.find(d => d.id === category || d.slug === category)?.name || category.replace(/_/g, ' ');
+
                     return (
                       <div key={category} className="flex flex-col gap-2 p-3 bg-muted/20 border rounded-xl">
                         <div className="flex items-center justify-between">
-                          <span className="text-sm font-bold capitalize">{category.replace(/_/g, ' ')}</span>
+                          <span className="text-sm font-bold">{domainName}</span>
                           <Badge variant="secondary" className="font-black">{totalForCategory} Total</Badge>
                         </div>
                         {typeof count === 'object' && Object.entries(count).map(([diff, c]: [string, any]) => (
-                          <div key={diff} className="flex items-center gap-2 pl-2">
-                            <div className={cn(
-                              "w-2 h-2 rounded-full",
-                              diff === 'easy' ? "bg-green-500" : diff === 'medium' ? "bg-yellow-500" : "bg-red-500"
-                            )} />
-                            <span className="text-xs text-muted-foreground capitalize font-medium">{diff}: {c}</span>
-                          </div>
+                          Number(c) > 0 && (
+                            <div key={diff} className="flex items-center gap-2 pl-2">
+                              <div className={cn(
+                                "w-2 h-2 rounded-full",
+                                diff === 'easy' ? "bg-green-500" : diff === 'medium' ? "bg-amber-500" : "bg-red-500"
+                              )} />
+                              <span className="text-xs text-muted-foreground capitalize font-medium">{diff}: {c}</span>
+                            </div>
+                          )
                         ))}
                       </div>
                     );
