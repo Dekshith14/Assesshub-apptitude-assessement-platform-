@@ -471,21 +471,21 @@ export default function Assessments() {
                             onClick={async () => {
                               setSaveLoading(true);
                               try {
+                                const fromDate = quickEditData?.availableFrom ? new Date(quickEditData.availableFrom).toISOString() : null;
+                                const untilDate = quickEditData?.availableUntil ? new Date(quickEditData.availableUntil).toISOString() : null;
+
                                 const updates = {
                                   durationMinutes: quickEditData!.duration,
-                                  availableFrom: quickEditData!.availableFrom && quickEditData!.availableFrom.trim() !== '' ? quickEditData!.availableFrom : null,
-                                  availableUntil: quickEditData!.availableUntil && quickEditData!.availableUntil.trim() !== '' ? quickEditData!.availableUntil : null
+                                  availableFrom: fromDate,
+                                  availableUntil: untilDate
                                 };
                                 await assessmentsAPI.update(assessment.id, updates);
                                 setAssessments(prev => prev.map(a => 
                                   a.id === assessment.id ? { 
                                     ...a, 
                                     duration_minutes: updates.durationMinutes,
-                                    durationMinutes: updates.durationMinutes,
                                     available_from: updates.availableFrom, 
-                                    availableFrom: updates.availableFrom,
-                                    available_until: updates.availableUntil,
-                                    availableUntil: updates.availableUntil
+                                    available_until: updates.availableUntil
                                   } : a
                                 ));
                                 toast({ title: 'Assessment updated', description: 'Changes saved successfully.' });
@@ -691,16 +691,19 @@ export default function Assessments() {
                         onClick={async () => {
                           setSaveLoading(true);
                           try {
+                            const isoFrom = editedAvailability.from ? new Date(editedAvailability.from).toISOString() : null;
+                            const isoUntil = editedAvailability.until ? new Date(editedAvailability.until).toISOString() : null;
+
                             const updates: any = { 
-                              availableFrom: editedAvailability.from || null,
-                              availableUntil: editedAvailability.until || null
+                              availableFrom: isoFrom,
+                              availableUntil: isoUntil
                             };
                             await assessmentsAPI.update(selectedAssessment.id, updates);
                             toast({ title: 'Availability updated', description: 'Changes saved successfully.' });
                             const localUpdates = {
                               availableFrom: updates.availableFrom,
-                              available_from: updates.availableFrom,
                               availableUntil: updates.availableUntil,
+                              available_from: updates.availableFrom,
                               available_until: updates.availableUntil
                             };
                             setAssessments(prev => prev.map(a => 
