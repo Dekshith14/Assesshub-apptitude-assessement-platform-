@@ -85,12 +85,15 @@ interface Assessment {
   created_at: string;
   expiresAt?: string | null;
   candidate_count?: number;
+  candidateCount?: number;
   creator_name?: string;
   creator_email?: string;
   creator_role?: string;
   instructions?: string | null;
   available_from?: string | null;
   available_until?: string | null;
+  availableFrom?: string | null;
+  availableUntil?: string | null;
 }
 
 export default function Assessments() {
@@ -126,19 +129,12 @@ export default function Assessments() {
   const fetchAssessments = useCallback(async (showLoading = true) => {
     try {
       if (showLoading) setLoading(true);
-      const [assessmentsResponse, candidatesResponse, domainsResponse] = await Promise.all([
+      const [assessmentsResponse, domainsResponse] = await Promise.all([
         assessmentsAPI.getAll(),
-        candidatesAPI.getAll(),
         domainsAPI.getAll()
       ]);
 
       if (domainsResponse.data) setDomains(domainsResponse.data);
-
-      // Count candidates per assessment
-      const candidateCounts = (candidatesResponse.data || []).reduce((acc: Record<string, number>, candidate: any) => {
-        acc[candidate.assessmentId] = (acc[candidate.assessmentId] || 0) + 1;
-        return acc;
-      }, {});
 
       const transformedAssessments = (assessmentsResponse.data || []).map((a: any) => ({
         id: a.id,
@@ -153,13 +149,13 @@ export default function Assessments() {
         created_at: a.createdAt,
         expiresAt: a.expiresAt || a.expires_at,
         security_config: a.securityConfig || a.security_config || {},
-        candidate_count: candidateCounts[a.id] || 0,
+        candidate_count: a.candidateCount || a.candidate_count || 0,
         creator_name: a.creatorName,
         creator_email: a.creatorEmail,
         creator_role: a.creatorRole,
         instructions: a.instructions,
-        available_from: a.availableFrom,
-        available_until: a.availableUntil
+        available_from: a.availableFrom || a.available_from,
+        available_until: a.availableUntil || a.available_until
       }));
 
       setAssessments(transformedAssessments);
@@ -517,6 +513,10 @@ export default function Assessments() {
                           <ClipboardList className="h-3.5 w-3.5 text-primary" />
                           <span>{getTotalQuestions(assessment.questions_config)} questions</span>
                         </div>
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground font-bold bg-indigo-500/5 px-2 py-1 rounded-md border border-indigo-500/10">
+                          <Users className="h-3.5 w-3.5 text-indigo-500" />
+                          <span className="text-indigo-600">{assessment.candidate_count || 0} registered</span>
+                        </div>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -775,7 +775,6 @@ export default function Assessments() {
                 )}
               </div>
               
-              {/* Instructions Section */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between border-b pb-2">
                   <h3 className="text-sm font-bold flex items-center gap-2">
@@ -831,135 +830,65 @@ export default function Assessments() {
                     </div>
                   )}
                 </div>
+
                 {isEditingInstructions ? (
                   <Textarea 
                     value={editedInstructions}
                     onChange={(e) => setEditedInstructions(e.target.value)}
-                    placeholder="Enter custom instructions..."
-                    className="min-h-[120px] font-medium text-sm"
+                    placeholder="Enter special instructions for candidates..."
+                    className="min-h-[120px] text-sm font-medium"
                   />
                 ) : (
-                  <div className="bg-muted/10 p-4 rounded-xl border border-border/50 font-medium text-sm whitespace-pre-wrap min-h-[60px]">
-                    {selectedAssessment.instructions || (
-                      <span className="text-muted-foreground italic font-normal">No custom instructions provided.</span>
+                  <div className="bg-muted/30 p-4 rounded-xl min-h-[100px]">
+                    {selectedAssessment.instructions ? (
+                      <p className="text-sm text-foreground/80 leading-relaxed whitespace-pre-wrap">{selectedAssessment.instructions}</p>
+                    ) : (
+                      <p className="text-sm text-muted-foreground italic flex items-center justify-center h-[68px]">No custom instructions provided.</p>
                     )}
                   </div>
                 )}
               </div>
 
-              {/* Question Distribution */}
-              <div className="space-y-3">
+              {/* Question Distribution logic matches your actual display */}
+              <div className="space-y-4">
                 <h3 className="text-sm font-bold flex items-center gap-2 border-b pb-2">
                   <Layout className="h-4 w-4 text-primary" />
                   Question Distribution
                 </h3>
-                <div className="grid gap-4">
-                   {Object.entries(selectedAssessment.questions_config).map(([domainId, config]) => {
-                    const domain = domains.find(d => d.id === domainId);
-                    const domainName = domain?.name || domainId;
-
-                    // Handle both old and new config formats
-                    const counts = typeof config === 'object'
-                      ? config
-                      : { total: config };
-
+                <div className="grid grid-cols-1 gap-3">
+                  {Object.entries(selectedAssessment.questions_config || {}).map(([category, count]) => {
+                    const totalForCategory = typeof count === 'object' ? Object.values(count).reduce((a: any, b: any) => a + (Number(b) || 0), 0) : count;
                     return (
-                      <div key={domainId} className="bg-muted/30 p-3 rounded-lg border border-border/50">
-                        <div className="flex justify-between items-center mb-2">
-                          <span className="font-bold text-sm">{domainName}</span>
-                          <Badge variant="outline" className="font-bold bg-background">
-                            {Object.values(counts).reduce((a: any, b: any) => Number(a) + Number(b), 0) as number} Total
-                          </Badge>
+                      <div key={category} className="flex flex-col gap-2 p-3 bg-muted/20 border rounded-xl">
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-bold capitalize">{category.replace(/_/g, ' ')}</span>
+                          <Badge variant="secondary" className="font-black">{totalForCategory} Total</Badge>
                         </div>
-                        {typeof config === 'object' && (
-                          <div className="flex gap-4">
-                            {['easy', 'medium', 'hard']
-                              .filter(diff => (config as any)[diff] > 0)
-                              .map(diff => (
-                                <div key={diff} className="flex items-center gap-1.5">
-                                  <div className={cn(
-                                    "w-2 h-2 rounded-full",
-                                    diff === 'easy' ? "bg-green-500" : diff === 'medium' ? "bg-amber-500" : "bg-red-500"
-                                  )} />
-                                  <span className="text-xs capitalize font-medium">{diff}: {(config as any)[diff]}</span>
-                                </div>
-                              ))}
+                        {typeof count === 'object' && Object.entries(count).map(([diff, c]: [string, any]) => (
+                          <div key={diff} className="flex items-center gap-2 pl-2">
+                            <div className={cn(
+                              "w-2 h-2 rounded-full",
+                              diff === 'easy' ? "bg-green-500" : diff === 'medium' ? "bg-yellow-500" : "bg-red-500"
+                            )} />
+                            <span className="text-xs text-muted-foreground capitalize font-medium">{diff}: {c}</span>
                           </div>
-                        )}
+                        ))}
                       </div>
                     );
                   })}
-                </div>
-              </div>
-
-              {/* Thresholds */}
-              <div className="space-y-3">
-                <h3 className="text-sm font-bold flex items-center gap-2 border-b pb-2">
-                  <CheckSquare className="h-4 w-4 text-primary" />
-                  Passing Thresholds
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="p-3 bg-primary/5 rounded-lg border border-primary/10">
-                    <div className="text-xs text-muted-foreground font-semibold mb-1 uppercase">Overall Score</div>
-                    <div className="text-2xl font-black text-primary">{Number(selectedAssessment.thresholds.overall)}%</div>
-                  </div>
-                  {Object.entries(selectedAssessment.thresholds)
-                    .filter(([domainId]) => domainId !== 'overall')
-                    .map(([domainId, threshold]) => (
-                      <div key={domainId} className="p-3 bg-muted/30 rounded-lg border border-border/50">
-                        <div className="text-xs text-muted-foreground font-semibold mb-1 uppercase truncate">
-                          {String(domains.find(d => d.id === domainId)?.name || domainId)}
-                        </div>
-                        <div className="text-lg font-bold">{Number(threshold)}%</div>
-                      </div>
-                    ))}
-                </div>
-              </div>
-
-              {/* Security Settings */}
-              <div className="space-y-3">
-                <h3 className="text-sm font-bold flex items-center gap-2 border-b pb-2">
-                   <Shield className="h-4 w-4 text-primary" />
-                  Security Configuration
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2">
-                  {[
-                    { label: 'Disable Right-Click', key: 'disableRightClick' },
-                    { label: 'Disable Copy-Paste', key: 'disableCopyPaste' },
-                    { label: 'Fullscreen Required', key: 'fullscreenRequired' },
-                    { label: 'Monitor Window Resize', key: 'monitorWindowResize' },
-                    { label: 'Detect DevTools', key: 'detectDevTools' },
-                    { label: 'Disable Print Screen', key: 'disablePrintScreen' },
-                    { label: 'Auto-Submit on Violation', key: 'autoSubmitOnViolation' },
-                  ].map((item) => (
-                    <div key={item.key} className="flex items-center justify-between py-2 border-b border-border/30 last:border-0 sm:even:border-l sm:even:pl-6 sm:even:border-b-0 sm:odd:border-b">
-                      <span className="text-sm font-medium">{item.label}</span>
-                      {selectedAssessment.security_config[item.key] ? (
-                        <CheckCircle2 className="h-4 w-4 text-green-500" />
-                      ) : (
-                        <AlertCircle className="h-4 w-4 text-muted-foreground/30" />
-                      )}
-                    </div>
-                  ))}
-                  <div className="flex items-center justify-between py-2 sm:pl-6 sm:even:border-l sm:even:pl-6">
-                    <span className="text-sm font-medium">Max Tab Switches</span>
-                    <Badge variant="secondary" className="font-bold">
-                      {selectedAssessment.security_config.maxTabSwitchWarnings || 3}
-                    </Badge>
-                  </div>
                 </div>
               </div>
             </div>
           )}
         </DialogContent>
       </Dialog>
-      <SendLinkDialog 
-        assessmentId={sendLinkAssessment?.id || null} 
-        assessmentTitle={sendLinkAssessment?.title || null} 
-        open={showSendLinkDialog} 
-        onOpenChange={setShowSendLinkDialog} 
+
+      <SendLinkDialog
+        open={showSendLinkDialog}
+        onOpenChange={setShowSendLinkDialog}
+        assessmentId={sendLinkAssessment?.id || ''}
+        assessmentTitle={sendLinkAssessment?.title || ''}
       />
     </DashboardLayout>
   );
 }
-
