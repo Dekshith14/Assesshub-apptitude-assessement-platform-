@@ -1,4 +1,5 @@
 import * as Domain from '../models/Domain.js';
+import * as User from '../models/User.js';
 
 export const getDomains = async (req, res, next) => {
     try {
@@ -18,18 +19,21 @@ export const getDomains = async (req, res, next) => {
 export const createDomain = async (req, res, next) => {
     try {
         const { name } = req.body;
-        const { userId, tenantId, managerId } = req.auth;
+        const { userId, tenantId, roles } = req.auth;
 
         if (!name) {
             return res.status(400).json({ success: false, message: 'Domain name is required' });
         }
 
+        // Always resolve fresh managerId from DB to prevent session/JWT mismatch issues
+        let scopedManagerId = null;
+        if (roles.includes('RECRUITER') || roles.includes('MANAGER')) {
+            const freshUser = await User.findUserById(userId);
+            scopedManagerId = freshUser?.manager_id || userId;
+        }
+
         // Generate slug from name
         const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
-
-        // If the creator is a manager, they are the scope head. 
-        // If they are a recruiter, their assigned manager is the scope head.
-        const scopedManagerId = managerId || userId;
 
         const domain = await Domain.createDomain(name, slug, userId, tenantId, scopedManagerId);
         res.status(201).json({

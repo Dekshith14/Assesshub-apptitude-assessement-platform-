@@ -153,6 +153,8 @@ export const assessmentsAPI = {
         api.post(`/assessments/${id}/questions`, { questionIds }),
     sendLink: (id: string, emails: string[]) =>
         api.post(`/assessments/${id}/send-link`, { emails }),
+    bulkDelete: (ids: string[]) =>
+        api.post('/assessments/bulk-delete', { ids }),
 };
 
 // Candidates API

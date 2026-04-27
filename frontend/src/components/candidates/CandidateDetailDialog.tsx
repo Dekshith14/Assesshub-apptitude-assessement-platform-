@@ -240,32 +240,53 @@ export default function CandidateDetailDialog({ candidate, open, onOpenChange }:
         <div className="space-y-6 overflow-y-auto pr-2 custom-scrollbar">
           <div ref={reportRef} className="space-y-6 py-2">
             {/* Candidate Info */}
-          <div className="bg-muted/30 p-4 rounded-xl space-y-3">
-            <div>
-              <h3 className="text-xl font-bold text-foreground">{candidate.name}</h3>
-              <p className="text-sm text-muted-foreground font-medium">{candidate.email}</p>
-            </div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <Badge variant="outline" className="bg-background/50 border-primary/20 text-primary uppercase text-[10px] tracking-wider font-bold">
-                {candidate.assessment_title}
-              </Badge>
-              {candidate.status === 'completed' ? (
-                candidate.result?.submissionMode === 'auto' ? (
-                  <Badge variant="secondary" className="bg-amber-500/10 text-amber-600 border-amber-200">
-                    <Clock className="mr-1 h-3 w-3" /> Auto Submitted
-                  </Badge>
-                ) : (
-                  <Badge variant="secondary" className="bg-success/10 text-success border-success/20">
-                    <CheckCircle2 className="mr-1 h-3 w-3" /> Completed
-                  </Badge>
-                )
-              ) : candidate.status === 'in_progress' ? (
-                <Badge variant="secondary" className="bg-warning/10 text-warning border-warning/20">
-                  <Clock className="mr-1 h-3 w-3" /> In Progress
-                </Badge>
-              ) : (
-                <Badge variant="secondary">Pending</Badge>
-              )}
+          {/* Header Info - Table for PDF stability */}
+          <div className="bg-muted/40 p-6 rounded-2xl border border-border/50">
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <tbody>
+                <tr>
+                  <td style={{ width: '60%', verticalAlign: 'top', paddingBottom: '8px' }}>
+                    <h3 style={{ fontSize: '20px', fontWeight: '900', color: '#0f172a', margin: 0, letterSpacing: '-0.02em' }}>{candidate.name}</h3>
+                    <p style={{ fontSize: '14px', color: '#64748b', fontWeight: '600', margin: '2px 0 0 0' }}>{candidate.email}</p>
+                  </td>
+                  <td style={{ width: '40%', verticalAlign: 'top', textAlign: 'right', paddingBottom: '8px' }}>
+                    <p style={{ fontSize: '10px', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#64748b', marginBottom: '4px' }}>Test Status</p>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                      {candidate.status === 'completed' ? (
+                        candidate.result?.submissionMode === 'auto' ? (
+                          <div style={{ backgroundColor: 'rgba(245, 158, 11, 0.1)', color: '#b45309', border: '1px solid rgba(245, 158, 11, 0.2)', padding: '3px 10px', borderRadius: '6px', fontSize: '10px', fontWeight: '700', display: 'flex', alignItems: 'center' }}>
+                            Auto Submitted
+                          </div>
+                        ) : (
+                          <div style={{ 
+                            backgroundColor: '#10b981', 
+                            color: 'white', 
+                            padding: '4px 16px', 
+                            borderRadius: '9999px', 
+                            fontSize: '10px', 
+                            fontWeight: '900', 
+                            textTransform: 'uppercase',
+                            minWidth: '100px',
+                            textAlign: 'center',
+                            display: 'inline-block'
+                          }}>
+                            Completed
+                          </div>
+                        )
+                      ) : (
+                        <div style={{ border: '1px solid #e2e8f0', padding: '3px 10px', borderRadius: '6px', fontSize: '10px', fontWeight: '700', color: '#64748b' }}>
+                          {candidate.status.replace('_', ' ')}
+                        </div>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <div style={{ borderTop: '1px solid rgba(0,0,0,0.05)', marginTop: '12px', paddingTop: '8px' }}>
+               <span style={{ fontSize: '9px', fontWeight: '900', color: '#3b82f6', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                 Assessment: {candidate.assessment_title}
+               </span>
             </div>
           </div>
 

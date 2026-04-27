@@ -1,5 +1,6 @@
 // Assessment Results Page
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, useMemo } from 'react';
+import * as XLSX from 'xlsx';
 import html2pdf from 'html2pdf.js';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
@@ -43,6 +44,7 @@ import {
   Mail,
   ArrowUpDown,
   Search,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { Progress } from '@/components/ui/progress';
 import { Input } from '@/components/ui/input';
@@ -235,58 +237,53 @@ export default function AssessmentResults() {
     }
   };
 
-  const exportToCSV = () => {
+  const exportToExcel = () => {
     if (candidates.length === 0) return;
 
-    // Headers
-    const headers = ['Candidate Name', 'Email', 'Status', 'Submission Mode', 'Overall Score (%)', 'Correct', 'Total Questions', 'Passed'];
-
-    // Add domain headers
+    const headers = ['Candidate Name', 'Email', 'Status', 'Submission Mode', 'Overall Score (%)', 'Correct', 'Total Questions', 'Passed', 'Started At', 'Completed At'];
     activeDomains.forEach(domain => {
       headers.push(`${getDomainName(domain)} (%)`);
     });
 
-    // Data rows
-    const rows = candidates.map(c => {
-      const row = [
-        c.name,
-        c.email,
-        c.status,
-        c.submissionMode || 'manual',
-        c.overallScore !== null ? c.overallScore : 'N/A',
-        c.correctAnswers !== null ? c.correctAnswers : 'N/A',
-        c.totalQuestions !== null ? c.totalQuestions : 'N/A',
-        c.passed === null ? 'N/A' : (c.passed ? 'Passed' : 'Failed')
-      ];
+    const data = filteredAndSortedCandidates.map(c => {
+      const startDate = c.startedAt ? format(new Date(c.startedAt), 'dd-MM-yyyy HH:mm') : 'N/A';
+      const completionDate = c.completedAt ? format(new Date(c.completedAt), 'dd-MM-yyyy HH:mm') : 'N/A';
+      const row: any = {
+        'Candidate Name': c.name,
+        'Email': c.email,
+        'Status': c.status,
+        'Submission Mode': c.submissionMode || 'manual',
+        'Overall Score (%)': c.overallScore !== null ? `${c.overallScore}%` : 'N/A',
+        'Correct': c.correctAnswers !== null ? c.correctAnswers : 'N/A',
+        'Total Questions': c.totalQuestions !== null ? c.totalQuestions : 'N/A',
+        'Passed': c.passed === null ? 'N/A' : (c.passed ? 'Passed' : 'Failed'),
+        'Started At': startDate,
+        'Completed At': completionDate
+      };
 
-      // Add domain scores
       activeDomains.forEach(domain => {
         const score = c.domainScores?.[domain];
+        const key = `${getDomainName(domain)} (%)`;
         if (score === undefined || score === null) {
-          row.push('N/A');
+          row[key] = 'N/A';
         } else {
           const percentage = typeof score === 'object' ? (score as any).percentage : score;
-          row.push(percentage);
+          row[key] = `${percentage}%`;
         }
       });
-
-      return row.join(',');
+      return row;
     });
 
-    const csvContent = [headers.join(','), ...rows].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement('a');
-    const url = URL.createObjectURL(blob);
-    link.setAttribute('href', url);
-    link.setAttribute('download', `${assessmentTitle || 'assessment'}_results.csv`);
-    link.style.visibility = 'hidden';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const worksheet = XLSX.utils.json_to_sheet(data, { header: headers });
+    worksheet['!cols'] = headers.map(() => ({ wch: 25 }));
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Results');
+    XLSX.writeFile(workbook, `${assessmentTitle || 'assessment'}_results.xlsx`);
 
     toast({
-      title: 'Export started',
-      description: 'The results are being downloaded as a CSV file',
+      title: 'Export complete',
+      description: 'The results have been exported to Excel',
     });
   };
 
@@ -352,14 +349,9 @@ export default function AssessmentResults() {
             <h1 className="text-2xl lg:text-3xl font-bold">{assessmentTitle || 'Assessment'} — Results</h1>
             <p className="text-muted-foreground mt-1">View candidate scores and performance</p>
           </div>
-          <Button
-            onClick={exportToCSV}
-            disabled={candidates.length === 0 || loading}
-            variant="outline"
-            className="flex items-center gap-2"
-          >
-            <Download className="h-4 w-4" />
-            Export Results (CSV)
+          <Button variant="outline" onClick={exportToExcel}>
+            <FileSpreadsheet className="mr-2 h-4 w-4" />
+            Export Excel
           </Button>
         </div>
 
@@ -422,6 +414,7 @@ export default function AssessmentResults() {
                 <Table>
                   <TableHeader>
                     <TableRow>
+                      <TableHead className="w-12 text-center text-[10px] font-black tracking-tighter text-muted-foreground/50">#</TableHead>
                       <TableHead className="cursor-pointer hover:text-primary transition-colors group" onClick={() => handleSort('name')}>
                         <div className="flex items-center gap-2">
                           Candidate {sortConfig.key === 'name' && <ArrowUpDown className="h-3 w-3" />}
@@ -455,13 +448,14 @@ export default function AssessmentResults() {
                   <TableBody>
                     {filteredAndSortedCandidates.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={7 + activeDomains.length} className="text-center py-8 text-muted-foreground">
+                        <TableCell colSpan={8 + activeDomains.length} className="text-center py-8 text-muted-foreground">
                           No candidates found matching your criteria.
                         </TableCell>
                       </TableRow>
                     ) : (
-                      filteredAndSortedCandidates.map((candidate) => (
+                      filteredAndSortedCandidates.map((candidate, index) => (
                         <TableRow key={candidate.id} className="group hover:bg-muted/50 transition-colors">
+                          <TableCell className="text-center text-xs font-bold text-muted-foreground/60">{index + 1}</TableCell>
                           <TableCell>
                             <div>
                               <p className="font-semibold">{candidate.name}</p>
@@ -596,7 +590,7 @@ export default function AssessmentResults() {
       <Dialog open={showResultDialog} onOpenChange={setShowResultDialog}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <DialogTitle className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pr-10">
               <div className="flex items-center gap-2 text-2xl">
                 <Eye className="h-6 w-6 text-primary" />
                 Candidate Report: {selectedCandidate?.name}
@@ -619,28 +613,44 @@ export default function AssessmentResults() {
 
           {selectedCandidate && (
             <div className="space-y-8 py-4" ref={reportRef}>
-              {/* Header Info */}
-              <div className="flex flex-col sm:flex-row justify-between gap-6 p-4 bg-muted/30 rounded-2xl border border-border/50">
-                <div className="space-y-1">
-                  <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Email Address</p>
-                  <p className="font-semibold text-lg">{selectedCandidate.email}</p>
-                </div>
-                <div className="space-y-1 sm:text-right">
-                  <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Method</p>
-                  <Badge variant="outline" className="capitalize">
-                    {selectedCandidate.submissionMode || 'Manual'} Submission
-                  </Badge>
-                </div>
-                <div className="space-y-1 sm:text-right">
-                  <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Status</p>
-                  {selectedCandidate.passed !== null ? (
-                    <Badge className={selectedCandidate.passed ? "bg-success text-white" : "bg-destructive text-white"}>
-                      {selectedCandidate.passed ? 'PASSED' : 'FAILED'}
-                    </Badge>
-                  ) : (
-                    <Badge variant="outline">PENDING</Badge>
-                  )}
-                </div>
+              {/* Header Info - Using Table for PDF stability */}
+              <div className="bg-muted/40 p-6 rounded-2xl border border-border/50">
+                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <tbody>
+                    <tr>
+                      <td style={{ width: '40%', verticalAlign: 'top', paddingBottom: '4px' }}>
+                        <p style={{ fontSize: '10px', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#64748b', marginBottom: '4px' }}>Email Address</p>
+                        <p style={{ fontSize: '15px', fontWeight: '700', color: '#0f172a' }}>{selectedCandidate.email}</p>
+                      </td>
+                      <td style={{ width: '30%', verticalAlign: 'top', textAlign: 'center', paddingBottom: '4px' }}>
+                        <p style={{ fontSize: '10px', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#64748b', marginBottom: '4px' }}>Method</p>
+                        <div style={{ display: 'inline-block', border: '1px solid #e2e8f0', padding: '2px 10px', borderRadius: '6px', fontSize: '10px', fontWeight: '700', color: '#475569', backgroundColor: 'white', textTransform: 'capitalize' }}>
+                          {selectedCandidate.submissionMode || 'Manual'} Submission
+                        </div>
+                      </td>
+                      <td style={{ width: '30%', verticalAlign: 'top', textAlign: 'right', paddingBottom: '4px' }}>
+                        <p style={{ fontSize: '10px', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#64748b', marginBottom: '4px' }}>Status</p>
+                        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                          <div style={{ 
+                            backgroundColor: selectedCandidate.passed ? '#10b981' : '#ef4444',
+                            color: 'white',
+                            padding: '4px 16px',
+                            borderRadius: '9999px',
+                            fontSize: '10px',
+                            fontWeight: '900',
+                            textTransform: 'uppercase',
+                            minWidth: '80px',
+                            textAlign: 'center',
+                            display: 'inline-block',
+                            lineHeight: '1.2'
+                          }}>
+                            {selectedCandidate.passed ? 'PASSED' : 'FAILED'}
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
 
               {/* Performance Grid */}
@@ -783,19 +793,19 @@ export default function AssessmentResults() {
                                 {getDomainName(item.domain)}
                               </span>
                               {item.selectedAnswer === null && (
-                                <Badge variant="outline" className="text-[9px] bg-amber-100 text-amber-700 border-amber-200 font-black h-5 px-1.5">
+                                <div style={{ fontSize: '9px', fontWeight: '900', color: '#b45309', backgroundColor: '#fef3c7', border: '1px solid #fde68a', padding: '2px 8px', borderRadius: '4px', textTransform: 'uppercase' }}>
                                   NOT ANSWERED
-                                </Badge>
+                                </div>
                               )}
                               {item.selectedAnswer === item.correctAnswer && (
-                                <Badge variant="outline" className="text-[9px] bg-green-100 text-green-700 border-green-200 font-black h-5 px-1.5">
+                                <div style={{ fontSize: '9px', fontWeight: '900', color: 'white', backgroundColor: '#10b981', padding: '2px 8px', borderRadius: '4px', textTransform: 'uppercase' }}>
                                   CORRECT
-                                </Badge>
+                                </div>
                               )}
                               {item.selectedAnswer !== null && item.selectedAnswer !== item.correctAnswer && (
-                                <Badge variant="outline" className="text-[9px] bg-red-100 text-red-700 border-red-200 font-black h-5 px-1.5">
+                                <div style={{ fontSize: '9px', fontWeight: '900', color: 'white', backgroundColor: '#ef4444', padding: '2px 8px', borderRadius: '4px', textTransform: 'uppercase' }}>
                                   INCORRECT
-                                </Badge>
+                                </div>
                               )}
                             </div>
                             <Badge variant="outline" className="text-[10px] capitalize">

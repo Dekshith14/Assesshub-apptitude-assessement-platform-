@@ -140,20 +140,35 @@ export default function SendLinkDialog({
           </div>
 
           {emails.length > 0 && (
-            <div className="flex flex-wrap gap-2 max-h-[120px] overflow-y-auto p-2 border rounded-lg bg-muted/30">
-              {emails.map((email, index) => (
-                <Badge key={index} variant="secondary" className="flex items-center gap-1 py-1 pr-1 pl-2">
-                  <span className="text-xs truncate max-w-[150px]">{email}</span>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-4 w-4 rounded-full hover:bg-destructive hover:text-white"
-                    onClick={() => removeEmail(index)}
-                  >
-                    <X className="h-2 w-2" />
-                  </Button>
-                </Badge>
-              ))}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-[10px] font-black uppercase text-muted-foreground tracking-widest">
+                  {emails.length} Valid Recipients
+                </span>
+                <Button 
+                  variant="ghost" 
+                  size="sm" 
+                  className="h-7 text-[10px] font-black uppercase text-destructive hover:text-destructive hover:bg-destructive/5 px-2"
+                  onClick={() => setEmails([])}
+                >
+                  Clear All
+                </Button>
+              </div>
+              <div className="flex flex-wrap gap-2 max-h-[120px] overflow-y-auto p-2 border rounded-xl bg-muted/30 border-dashed border-border/60">
+                {emails.map((email, index) => (
+                  <Badge key={index} variant="secondary" className="flex items-center gap-1.5 py-1 pr-1 pl-2.5 rounded-full border border-primary/10 bg-background shadow-sm group transition-all hover:border-primary/30">
+                    <span className="text-[11px] font-bold truncate max-w-[150px]">{email}</span>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-5 w-5 rounded-full hover:bg-destructive hover:text-white transition-colors"
+                      onClick={() => removeEmail(index)}
+                    >
+                      <X className="h-3 w-3" />
+                    </Button>
+                  </Badge>
+                ))}
+              </div>
             </div>
           )}
         </div>

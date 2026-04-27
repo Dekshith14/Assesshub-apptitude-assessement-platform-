@@ -101,6 +101,10 @@ export default function Assessments() {
   const navigate = useNavigate();
   const { toast } = useToast();
 
+  const canEditScheduling = user?.roles?.includes('SUPER_ADMIN') || user?.permissions?.includes('edit_assessment_scheduling');
+  const canEditInstructions = user?.roles?.includes('SUPER_ADMIN') || user?.permissions?.includes('edit_assessment_instructions');
+  const canEditSecurity = user?.roles?.includes('SUPER_ADMIN') || user?.permissions?.includes('edit_assessment_security');
+
   const [assessments, setAssessments] = useState<Assessment[]>([]);
   const [loading, setLoading] = useState(true);
   const [domains, setDomains] = useState<any[]>([]);
@@ -113,9 +117,14 @@ export default function Assessments() {
     from: '',
     until: ''
   });
+  const [isEditingSecurity, setIsEditingSecurity] = useState(false);
+  const [editedSecurity, setEditedSecurity] = useState<any>({});
   const [saveLoading, setSaveLoading] = useState(false);
   const [showSendLinkDialog, setShowSendLinkDialog] = useState(false);
   const [sendLinkAssessment, setSendLinkAssessment] = useState<{ id: string, title: string } | null>(null);
+
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
 
   // Quick Edit State
   const [quickEditId, setQuickEditId] = useState<string | null>(null);
@@ -189,6 +198,47 @@ export default function Assessments() {
       };
     }
   }, [user, fetchAssessments]);
+
+  const toggleSelectAll = () => {
+    if (selectedIds.length === assessments.length) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(assessments.map(a => a.id));
+    }
+  };
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds(prev => 
+      prev.includes(id) ? prev.filter(p => p !== id) : [...prev, id]
+    );
+  };
+
+  const handleBulkDelete = async () => {
+    if (!selectedIds.length) return;
+    
+    if (!window.confirm(`Are you sure you want to delete ${selectedIds.length} assessments? This action cannot be undone.`)) {
+      return;
+    }
+
+    try {
+      setIsBulkDeleting(true);
+      await assessmentsAPI.bulkDelete(selectedIds);
+      setAssessments(prev => prev.filter(a => !selectedIds.includes(a.id)));
+      setSelectedIds([]);
+      toast({
+        title: 'Bulk delete successful',
+        description: `Successfully deleted ${selectedIds.length} assessments`,
+      });
+    } catch (error) {
+      toast({
+        title: 'Delete failed',
+        description: 'Failed to delete selected assessments',
+        variant: 'destructive',
+      });
+    } finally {
+      setIsBulkDeleting(false);
+    }
+  };
 
   const copyShareLink = (shareToken?: string) => {
     if (!shareToken) {
@@ -268,6 +318,40 @@ export default function Assessments() {
   return (
     <DashboardLayout>
       <div className="p-6 lg:p-8 space-y-6">
+        {/* Bulk Action Bar */}
+        {selectedIds.length > 0 && (
+          <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-background/80 backdrop-blur-xl border border-primary/20 shadow-2xl rounded-2xl p-4 flex items-center gap-6 animate-in slide-in-from-bottom-8 duration-300">
+            <div className="flex items-center gap-3 pr-6 border-r">
+              <div className="h-4 w-4 rounded bg-primary flex items-center justify-center">
+                <CheckSquare className="h-3 w-3 text-white" />
+              </div>
+              <span className="text-sm font-black text-primary">
+                {selectedIds.length} Assessments Selected
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button 
+                variant="ghost" 
+                size="sm" 
+                className="h-9 font-bold text-muted-foreground hover:text-foreground"
+                onClick={() => setSelectedIds([])}
+              >
+                Clear Selection
+              </Button>
+              <Button 
+                variant="destructive" 
+                size="sm" 
+                className="h-9 font-bold shadow-lg shadow-destructive/20"
+                onClick={handleBulkDelete}
+                disabled={isBulkDeleting}
+              >
+                {isBulkDeleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4 mr-2" />}
+                Delete Selected
+              </Button>
+            </div>
+          </div>
+        )}
+
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
@@ -276,10 +360,28 @@ export default function Assessments() {
               Create and manage your aptitude tests
             </p>
           </div>
-          <Button onClick={() => navigate('/dashboard/assessments/new')}>
-            <Plus className="mr-2 h-4 w-4" />
-            Create Assessment
-          </Button>
+          <div className="flex items-center gap-3">
+            {assessments.length > 0 && (
+              <Button 
+                variant="outline" 
+                onClick={toggleSelectAll}
+                className={cn(
+                  "font-bold",
+                  selectedIds.length === assessments.length ? "bg-primary/5 border-primary/20 text-primary" : ""
+                )}
+              >
+                {selectedIds.length === assessments.length ? (
+                  <><CheckSquare className="mr-2 h-4 w-4" /> Deselect All</>
+                ) : (
+                  <><Layout className="mr-2 h-4 w-4" /> Select All</>
+                )}
+              </Button>
+            )}
+            <Button onClick={() => navigate('/dashboard/assessments/new')}>
+              <Plus className="mr-2 h-4 w-4" />
+              Create Assessment
+            </Button>
+          </div>
         </div>
 
         {/* Assessments Grid */}
@@ -308,8 +410,30 @@ export default function Assessments() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {assessments.map((assessment) => (
-              <Card key={assessment.id} className="card-hover border-border/50 flex flex-col h-full">
-                <CardHeader className="pb-3">
+              <Card 
+                key={assessment.id} 
+                className={cn(
+                  "card-hover border-border/50 flex flex-col h-full relative group transition-all duration-300",
+                  selectedIds.includes(assessment.id) ? "ring-2 ring-primary border-primary bg-primary/[0.02]" : ""
+                )}
+              >
+                {/* Selection Checkbox */}
+                <div 
+                  className={cn(
+                    "absolute top-4 left-4 z-10 transition-all duration-300 cursor-pointer",
+                    selectedIds.includes(assessment.id) ? "opacity-100 scale-110" : "opacity-0 group-hover:opacity-100 scale-100"
+                  )}
+                  onClick={() => toggleSelect(assessment.id)}
+                >
+                  <div className={cn(
+                    "h-6 w-6 rounded-lg border-2 flex items-center justify-center transition-colors",
+                    selectedIds.includes(assessment.id) ? "bg-primary border-primary text-white" : "bg-background border-muted-foreground/30 hover:border-primary"
+                  )}>
+                    {selectedIds.includes(assessment.id) && <CheckSquare className="h-4 w-4" />}
+                  </div>
+                </div>
+
+                <CardHeader className="pb-3 pl-12">
                   <div className="flex items-start justify-between">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 mb-1">
@@ -629,6 +753,7 @@ export default function Assessments() {
         )}
       </div>
 
+
       {/* View Settings Dialog */}
       <Dialog open={showSettingsDialog} onOpenChange={setShowSettingsDialog}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
@@ -669,20 +794,22 @@ export default function Assessments() {
                     Availability & Scheduling
                   </h3>
                   {!isEditingAvailability ? (
-                    <Button 
-                      variant="ghost" 
-                      size="sm" 
-                      className="h-7 text-xs font-bold text-primary"
-                      onClick={() => {
-                        setIsEditingAvailability(true);
-                        setEditedAvailability({
-                          from: formatForDateTimeInput(selectedAssessment.available_from),
-                          until: formatForDateTimeInput(selectedAssessment.available_until || selectedAssessment.expiresAt)
-                        });
-                      }}
-                    >
-                      Edit Slot
-                    </Button>
+                    canEditScheduling && (
+                      <Button 
+                        variant="ghost" 
+                        size="sm" 
+                        className="h-7 text-xs font-bold text-primary"
+                        onClick={() => {
+                          setIsEditingAvailability(true);
+                          setEditedAvailability({
+                            from: formatForDateTimeInput(selectedAssessment.available_from),
+                            until: formatForDateTimeInput(selectedAssessment.available_until || selectedAssessment.expiresAt)
+                          });
+                        }}
+                      >
+                        Edit Slot
+                      </Button>
+                    )
                   ) : (
                     <div className="flex gap-2">
                       <Button 
@@ -794,17 +921,19 @@ export default function Assessments() {
                     Custom Instructions
                   </h3>
                   {!isEditingInstructions ? (
-                    <Button 
-                      variant="ghost" 
-                      size="sm" 
-                      className="h-7 text-xs font-bold text-primary"
-                      onClick={() => {
-                        setIsEditingInstructions(true);
-                        setEditedInstructions(selectedAssessment.instructions || '');
-                      }}
-                    >
-                      Edit
-                    </Button>
+                    canEditInstructions && (
+                      <Button 
+                        variant="ghost" 
+                        size="sm" 
+                        className="h-7 text-xs font-bold text-primary"
+                        onClick={() => {
+                          setIsEditingInstructions(true);
+                          setEditedInstructions(selectedAssessment.instructions || '');
+                        }}
+                      >
+                        Edit
+                      </Button>
+                    )
                   ) : (
                     <div className="flex gap-2">
                       <Button 
@@ -857,6 +986,191 @@ export default function Assessments() {
                     ) : (
                       <p className="text-sm text-muted-foreground italic flex items-center justify-center h-[68px]">No custom instructions provided.</p>
                     )}
+                  </div>
+                )}
+              </div>
+
+              {/* Exam Security Section */}
+              <div className="space-y-4">
+                <div className="flex items-center justify-between border-b pb-2">
+                  <h3 className="text-sm font-bold flex items-center gap-2">
+                    <ShieldCheck className="h-4 w-4 text-primary" />
+                    Exam Security & Anti-Cheating
+                  </h3>
+                  {!isEditingSecurity ? (
+                    canEditSecurity && (
+                      <Button 
+                        variant="ghost" 
+                        size="sm" 
+                        className="h-7 text-xs font-bold text-primary"
+                        onClick={() => {
+                          setIsEditingSecurity(true);
+                          setEditedSecurity(selectedAssessment.security_config || {});
+                        }}
+                      >
+                        Configure
+                      </Button>
+                    )
+                  ) : (
+                    <div className="flex gap-2">
+                      <Button 
+                        variant="ghost" 
+                        size="sm" 
+                        className="h-7 text-xs font-bold"
+                        onClick={() => setIsEditingSecurity(false)}
+                        disabled={saveLoading}
+                      >
+                        Cancel
+                      </Button>
+                      <Button 
+                        size="sm" 
+                        className="h-7 text-xs font-bold"
+                        onClick={async () => {
+                          setSaveLoading(true);
+                          try {
+                            await assessmentsAPI.update(selectedAssessment.id, { securityConfig: editedSecurity });
+                            toast({ title: 'Security updated', description: 'Anti-cheating measures saved.' });
+                            setAssessments(prev => prev.map(a => 
+                              a.id === selectedAssessment.id ? { ...a, security_config: editedSecurity } : a
+                            ));
+                            setSelectedAssessment(prev => prev ? { ...prev, security_config: editedSecurity } : null);
+                            setIsEditingSecurity(false);
+                          } catch (err) {
+                            toast({ title: 'Error', description: 'Failed to update security.', variant: 'destructive' });
+                          } finally {
+                            setSaveLoading(false);
+                          }
+                        }}
+                        disabled={saveLoading}
+                      >
+                        {saveLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Apply'}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+
+                {isEditingSecurity ? (
+                  <div className="bg-muted/30 p-4 rounded-xl space-y-5 animate-in fade-in slide-in-from-top-2 duration-200">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
+                      {/* Basic Restrictions */}
+                      <div className="flex items-center justify-between">
+                        <Label htmlFor="sec-1" className="text-xs font-bold cursor-pointer">Disable Right-Click</Label>
+                        <Switch id="sec-1" checked={editedSecurity.disableRightClick} onCheckedChange={(v) => setEditedSecurity({...editedSecurity, disableRightClick: v})} />
+                      </div>
+                      
+                      <div className="flex items-center justify-between">
+                        <Label htmlFor="sec-2" className="text-xs font-bold cursor-pointer">Block Copy, Paste & Selection</Label>
+                        <Switch id="sec-2" checked={editedSecurity.disableCopyPaste} onCheckedChange={(v) => setEditedSecurity({...editedSecurity, disableCopyPaste: v})} />
+                      </div>
+
+                      <div className="flex items-center justify-between">
+                        <Label htmlFor="sec-3" className="text-xs font-bold cursor-pointer">Require Fullscreen Mode</Label>
+                        <Switch id="sec-3" checked={editedSecurity.fullscreenRequired} onCheckedChange={(v) => setEditedSecurity({...editedSecurity, fullscreenRequired: v})} />
+                      </div>
+
+                      <div className="flex items-center justify-between">
+                         <Label htmlFor="sec-4" className="text-xs font-bold cursor-pointer">Monitor Window Resizing</Label>
+                         <Switch id="sec-4" checked={editedSecurity.monitorWindowResize} onCheckedChange={(v) => setEditedSecurity({...editedSecurity, monitorWindowResize: v})} />
+                      </div>
+
+                      <div className="flex items-center justify-between">
+                         <Label htmlFor="sec-5" className="text-xs font-bold cursor-pointer">Detect Developer Tools</Label>
+                         <Switch id="sec-5" checked={editedSecurity.detectDevTools} onCheckedChange={(v) => setEditedSecurity({...editedSecurity, detectDevTools: v})} />
+                      </div>
+
+                      <div className="flex items-center justify-between">
+                         <Label htmlFor="sec-6" className="text-xs font-bold cursor-pointer">Block Print Screen</Label>
+                         <Switch id="sec-6" checked={editedSecurity.disablePrintScreen} onCheckedChange={(v) => setEditedSecurity({...editedSecurity, disablePrintScreen: v})} />
+                      </div>
+
+                      <div className="flex items-center justify-between pt-2 border-t sm:border-none">
+                         <Label htmlFor="sec-7" className="text-xs font-bold text-destructive cursor-pointer">Auto-Submit on Violation</Label>
+                         <Switch id="sec-7" checked={editedSecurity.autoSubmitOnViolation} onCheckedChange={(v) => setEditedSecurity({...editedSecurity, autoSubmitOnViolation: v})} />
+                      </div>
+
+                      <div className="space-y-2 pt-2 border-t sm:border-none">
+                        <Label className="text-[10px] font-black uppercase text-muted-foreground flex justify-between">
+                          Max Tab Switching Allowed <span>{editedSecurity.maxTabSwitchWarnings ?? 3} Warnings</span>
+                        </Label>
+                        <div className="flex items-center gap-3">
+                          <Slider 
+                            value={[editedSecurity.maxTabSwitchWarnings ?? 3]} 
+                            max={10} 
+                            min={0} 
+                            step={1}
+                            onValueChange={([v]) => setEditedSecurity({...editedSecurity, maxTabSwitchWarnings: v})}
+                            className="flex-1"
+                          />
+                          <Input 
+                            type="number" 
+                            value={editedSecurity.maxTabSwitchWarnings ?? 3} 
+                            onChange={(e) => setEditedSecurity({...editedSecurity, maxTabSwitchWarnings: parseInt(e.target.value) || 0})}
+                            className="w-12 h-7 text-xs font-bold text-center"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className={cn(
+                      "p-3 rounded-xl border flex items-center justify-between",
+                      selectedAssessment.security_config?.disableRightClick || selectedAssessment.security_config?.disableCopyPaste ? "bg-primary/5 border-primary/20" : "bg-muted/20"
+                    )}>
+                      <div className="flex flex-col">
+                        <span className="text-xs font-bold">Browser Restrictions</span>
+                        <span className="text-[10px] text-muted-foreground italic tracking-tight">R-Click, Copy/Paste, Selection</span>
+                      </div>
+                      <div className="flex gap-1">
+                        {selectedAssessment.security_config?.disableRightClick && (
+                          <Badge variant="secondary" className="text-[9px] px-1 h-5 font-bold">No RC</Badge>
+                        )}
+                        {selectedAssessment.security_config?.disableCopyPaste && (
+                          <Badge variant="secondary" className="text-[9px] px-1 h-5 font-bold">No Copy</Badge>
+                        )}
+                        {!selectedAssessment.security_config?.disableRightClick && !selectedAssessment.security_config?.disableCopyPaste && (
+                          <Badge variant="outline" className="text-[9px] px-1 h-5 italic text-muted-foreground">None</Badge>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className={cn(
+                      "p-3 rounded-xl border flex items-center justify-between",
+                      selectedAssessment.security_config?.fullscreenRequired || selectedAssessment.security_config?.monitorWindowResize ? "bg-primary/5 border-primary/20" : "bg-muted/20"
+                    )}>
+                      <div className="flex flex-col">
+                        <span className="text-xs font-bold">Environment Monitor</span>
+                        <span className="text-[10px] text-muted-foreground italic tracking-tight">Fullscreen, Window, DevTools</span>
+                      </div>
+                      <div className="flex gap-1 flex-wrap justify-end">
+                        {selectedAssessment.security_config?.fullscreenRequired && <Badge variant="secondary" className="text-[9px] px-1 h-5 font-bold">FS</Badge>}
+                        {selectedAssessment.security_config?.monitorWindowResize && <Badge variant="secondary" className="text-[9px] px-1 h-5 font-bold">Resize</Badge>}
+                        {selectedAssessment.security_config?.detectDevTools && <Badge variant="secondary" className="text-[9px] px-1 h-5 font-bold">Tools</Badge>}
+                      </div>
+                    </div>
+
+                    <div className="p-3 bg-muted/20 border rounded-xl flex items-center justify-between">
+                      <div className="flex flex-col">
+                        <span className="text-xs font-bold text-destructive">Auto-Submit</span>
+                        <span className="text-[10px] text-muted-foreground italic tracking-tight">On security violation</span>
+                      </div>
+                      <Badge variant="outline" className={cn(
+                        "font-black text-[9px] px-2 h-5",
+                        selectedAssessment.security_config?.autoSubmitOnViolation ? "border-destructive text-destructive" : "text-muted-foreground"
+                      )}>
+                        {selectedAssessment.security_config?.autoSubmitOnViolation ? "ENABLED" : "DISABLED"}
+                      </Badge>
+                    </div>
+
+                    <div className="p-3 bg-muted/20 border rounded-xl flex items-center justify-between">
+                      <div className="flex flex-col">
+                        <span className="text-xs font-bold">Tab Limit</span>
+                        <span className="text-[10px] text-muted-foreground italic tracking-tight">Warnings allowed</span>
+                      </div>
+                      <Badge variant="outline" className="font-black border-primary/20 text-primary px-2 h-5 text-[10px]">
+                        {selectedAssessment.security_config?.maxTabSwitchWarnings ?? 3} Warnings
+                      </Badge>
+                    </div>
                   </div>
                 )}
               </div>

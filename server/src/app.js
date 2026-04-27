@@ -22,6 +22,7 @@ import { errorHandler, notFound } from './middleware/errorHandler.js';
 dotenv.config();
 
 const app = express();
+app.set('trust proxy', 1);
 
 // Security middleware
 app.use(helmet({
@@ -61,19 +62,36 @@ app.use(cors(corsOptions));
 // Rate limiting
 const limiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
-    max: process.env.NODE_ENV === 'production' ? 2000 : 1000, // 10x higher for development
-    message: 'Too many requests from this IP, please try again later.'
+    max: parseInt(process.env.RATE_LIMIT_MAX) || (process.env.NODE_ENV === 'production' ? 10000 : 5000), 
+    message: 'Too many requests from this IP, please try again later.',
+    standardHeaders: true,
+    legacyHeaders: false,
 });
-app.use(['/api/', '/'], limiter);
+app.use(['/api/', '/'], (req, res, next) => {
+    // Skip general limit for test routes as they have their own higher limit
+    if (req.path.startsWith('/api/test') || req.path.startsWith('/test')) {
+        return next();
+    }
+    limiter(req, res, next);
+});
 
-// Stricter rate limit for auth routes - increased for development
+// Dedicated limiter for Assessment/Test taking - much higher to support concurrent users from same IP
+const testLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: parseInt(process.env.TEST_RATE_LIMIT_MAX) || 50000, // Very high to support large batches (e.g. 500+ candidates from one campus)
+    message: 'High traffic detected from your network. Please wait a moment and refresh.',
+    standardHeaders: true,
+    legacyHeaders: false,
+});
+app.use(['/api/test', '/test'], testLimiter);
+
+// Stricter rate limit for auth routes
 const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: process.env.NODE_ENV === 'production' ? 30 : 200, // Very permissive in dev, slightly more in prod
+    max: process.env.NODE_ENV === 'production' ? 100 : 500, 
     message: 'Too many authentication attempts, please try again later.'
 });
-app.use(['/api/auth/login', '/auth/login'], authLimiter);
-app.use(['/api/auth/register', '/auth/register'], authLimiter);
+app.use(['/api/auth/login', '/auth/login', '/api/auth/register', '/auth/register'], authLimiter);
 
 // Body parsing middleware
 app.use(express.json({ limit: '10mb' }));

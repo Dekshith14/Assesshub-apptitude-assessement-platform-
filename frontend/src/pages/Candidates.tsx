@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import * as XLSX from 'xlsx';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import DashboardLayout from '@/components/layout/DashboardLayout';
@@ -23,7 +24,7 @@ import {
 } from '@/components/ui/table';
 import { useToast } from '@/hooks/use-toast';
 import { candidatesAPI, assessmentsAPI, resultsAPI } from '@/lib/api';
-import { Search, Users, Loader2, Download, Eye, Trash2, ArrowUpDown } from 'lucide-react';
+import { Search, Users, Loader2, Download, Eye, Trash2, ArrowUpDown, FileSpreadsheet } from 'lucide-react';
 import { format } from 'date-fns';
 import {
   AlertDialog,
@@ -167,33 +168,6 @@ export default function Candidates() {
     }
   };
 
-  const exportCSV = () => {
-    const headers = ['Name', 'Email', 'Assessment', 'Status', 'Score', 'Result', 'Completed At'];
-    const rows = filteredCandidates.map(c => [
-      c.name,
-      c.email,
-      c.assessment_title,
-      c.status,
-      c.result ? `${c.result.overall_score}%` : 'N/A',
-      c.result ? (c.result.passed ? 'Passed' : 'Failed') : 'N/A',
-      c.completed_at ? format(new Date(c.completed_at), 'yyyy-MM-dd HH:mm') : 'N/A',
-    ]);
-
-    const csv = [headers, ...rows].map(row => row.join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `candidates-${format(new Date(), 'yyyy-MM-dd')}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-
-    toast({
-      title: 'Export complete',
-      description: 'Candidates data exported to CSV',
-    });
-  };
-
   const filteredCandidates = candidates.filter(c => {
     const query = searchQuery.trim().toLowerCase();
     
@@ -258,6 +232,37 @@ export default function Candidates() {
     return direction === 'asc' ? 1 : -1;
   });
 
+
+  const exportToExcel = () => {
+    const headers = ['Name', 'Email', 'Assessment', 'Status', 'Score', 'Result', 'Started At', 'Completed At'];
+    const data = sortedCandidates.map(c => {
+      const startDate = c.started_at ? format(new Date(c.started_at), 'dd-MM-yyyy HH:mm') : 'N/A';
+      const completionDate = c.completed_at ? format(new Date(c.completed_at), 'dd-MM-yyyy HH:mm') : 'N/A';
+      return {
+        'Name': c.name,
+        'Email': c.email,
+        'Assessment': c.assessment_title,
+        'Status': c.status,
+        'Score': c.result ? `${c.result.overall_score}%` : 'N/A',
+        'Result': c.result ? (c.result.passed ? 'Passed' : 'Failed') : 'N/A',
+        'Started At': startDate,
+        'Completed At': completionDate
+      };
+    });
+
+    const worksheet = XLSX.utils.json_to_sheet(data, { header: headers });
+    worksheet['!cols'] = headers.map(() => ({ wch: 25 })); // Set all widths to 25
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Candidates');
+    XLSX.writeFile(workbook, `candidates-${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
+
+    toast({
+      title: 'Export complete',
+      description: 'Candidates data exported to Excel',
+    });
+  };
+
   const requestSort = (key: string) => {
     let direction: 'asc' | 'desc' = 'asc';
     if (sortConfig && sortConfig.key === key && sortConfig.direction === 'asc') {
@@ -320,9 +325,9 @@ export default function Candidates() {
             </p>
           </div>
           {candidates.length > 0 && (
-            <Button variant="outline" onClick={exportCSV}>
-              <Download className="mr-2 h-4 w-4" />
-              Export CSV
+            <Button variant="outline" onClick={exportToExcel}>
+              <FileSpreadsheet className="mr-2 h-4 w-4" />
+              Export Excel
             </Button>
           )}
         </div>
@@ -394,6 +399,7 @@ export default function Candidates() {
               <Table>
                 <TableHeader>
                   <TableRow className="bg-muted/50">
+                    <TableHead className="w-12 text-center text-[10px] font-black tracking-tighter text-muted-foreground/50">#</TableHead>
                     <TableHead 
                       onClick={() => requestSort('name')} 
                       className="cursor-pointer hover:text-primary transition-colors py-4"
@@ -431,8 +437,9 @@ export default function Candidates() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {sortedCandidates.map((candidate) => (
+                  {sortedCandidates.map((candidate, index) => (
                     <TableRow key={candidate.id}>
+                      <TableCell className="text-center text-xs font-bold text-muted-foreground/60">{index + 1}</TableCell>
                       <TableCell>
                         <div>
                           <p className="font-medium">{candidate.name}</p>

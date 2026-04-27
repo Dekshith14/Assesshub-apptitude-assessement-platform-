@@ -13,6 +13,7 @@ router.post('/', requirePermission('create_assessments'), assessmentController.c
 router.get('/:id', assessmentController.getAssessment);
 router.put('/:id', requirePermission('create_assessments'), assessmentController.updateAssessment);
 router.delete('/:id', requirePermission('delete_assessments'), assessmentController.deleteAssessment);
+router.post('/bulk-delete', requirePermission('delete_assessments'), assessmentController.bulkDeleteAssessments);
 router.get('/:id/questions', requirePermission('view_questions'), assessmentController.getAssessmentQuestions);
 router.post('/:id/questions', requirePermission('create_assessments'), assessmentController.assignQuestions);
 

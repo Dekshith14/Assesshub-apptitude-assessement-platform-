@@ -398,6 +398,21 @@ export default function Questions() {
     } finally { setDeleteOpen(false); }
   };
 
+  const downloadTemplate = () => {
+    const headers = ['domain', 'question', 'option_a', 'option_b', 'option_c', 'option_d', 'correct_answer', 'difficulty'];
+    const exampleRow = ['Arithmetic', 'What is 5 + 7?', '10', '11', '12', '13', '2', 'easy'];
+    const csvContent = [headers, exampleRow].map(e => e.join(",")).join("\n");
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement("a");
+    const url = URL.createObjectURL(blob);
+    link.setAttribute("href", url);
+    link.setAttribute("download", "questions_template.csv");
+    link.style.visibility = 'hidden';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   const domainIdToSlug = domains.reduce((acc, d) => { acc[d.id] = d.slug; return acc; }, {} as Record<string, string>);
   const slugToDomainId = domains.reduce((acc, d) => { acc[d.slug] = d.id; return acc; }, {} as Record<string, string>);
 
@@ -432,20 +447,101 @@ export default function Questions() {
               </Button>
             )}
             {canWrite && (
-              <Dialog open={uploadOpen} onOpenChange={setUploadOpen}>
-                <DialogTrigger asChild><Button><Upload className="mr-2 h-4 w-4" /> Upload CSV</Button></DialogTrigger>
-                <DialogContent className="sm:max-w-2xl">
-                  <DialogHeader>
-                    <DialogTitle>Import Questions</DialogTitle>
-                    <DialogDescription>CSV columns: domain, question, option_a, option_b, option_c, option_d, correct_answer(0-3)</DialogDescription>
-                  </DialogHeader>
-                  <div className="space-y-4">
-                    <Input type="file" accept=".csv" onChange={handleFileUpload} />
-                    {uploadPreview.length > 0 && <Button onClick={handleConfirmUpload} disabled={uploading} className="w-full">Import {uploadPreview.length} Questions</Button>}
+              <div className="flex gap-2">
+                <Button variant="outline" onClick={downloadTemplate}>
+                  <Upload className="mr-2 h-4 w-4 rotate-180" /> Download Template
+                </Button>
+                <Dialog open={uploadOpen} onOpenChange={setUploadOpen}>
+                  <DialogTrigger asChild><Button><Upload className="mr-2 h-4 w-4" /> Upload CSV</Button></DialogTrigger>
+                  <DialogContent className="sm:max-w-2xl">
+                    <DialogHeader>
+                      <DialogTitle>Import Questions</DialogTitle>
+                      <DialogDescription>CSV columns: domain, question, option_a, option_b, option_c, option_d, correct_answer, difficulty</DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-6 pt-2">
+                    <div 
+                      className={cn(
+                        "relative border-2 border-dashed rounded-2xl p-8 transition-all duration-300 group flex flex-col items-center justify-center gap-3",
+                        uploadPreview.length > 0 ? "border-primary/50 bg-primary/5" : "border-muted-foreground/20 hover:border-primary/50 hover:bg-primary/5"
+                      )}
+                    >
+                      <input
+                        type="file"
+                        accept=".csv"
+                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
+                        onChange={handleFileUpload}
+                        id="csv-upload"
+                      />
+                      
+                      <div className={cn(
+                        "w-12 h-12 rounded-full flex items-center justify-center bg-primary/10 transition-transform duration-300 group-hover:scale-110",
+                        uploadPreview.length > 0 ? "bg-primary text-white" : "text-primary"
+                      )}>
+                        {uploadPreview.length > 0 ? <CheckCircle2 className="h-6 w-6" /> : <Upload className="h-6 w-6" />}
+                      </div>
+                      
+                      <div className="text-center">
+                        <p className="font-bold text-sm">
+                          {uploadPreview.length > 0 ? "File Ready for Import" : "Click to upload or drag and drop"}
+                        </p>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          {uploadPreview.length > 0 ? `${uploadPreview.length} questions detected` : "CSV file only (Max 5MB)"}
+                        </p>
+                      </div>
+
+                      {uploadPreview.length > 0 && (
+                        <div className="flex items-center gap-2 px-3 py-1.5 bg-background border rounded-lg text-xs font-bold animate-in fade-in zoom-in-95 duration-300">
+                          <FileQuestion className="h-3.5 w-3.5 text-primary" />
+                          <span className="truncate max-w-[200px]">
+                            {(document.getElementById('csv-upload') as HTMLInputElement)?.files?.[0]?.name || 'dataset.csv'}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    {uploadError && (
+                      <div className="bg-destructive/10 border border-destructive/20 rounded-xl p-4 flex items-start gap-3 animate-in shake-in-1 duration-300">
+                        <AlertCircle className="h-5 w-5 text-destructive shrink-0 mt-0.5" />
+                        <div className="space-y-1">
+                          <p className="text-sm font-bold text-destructive">Upload Error</p>
+                          <p className="text-xs text-destructive/80 font-medium leading-relaxed">{uploadError}</p>
+                        </div>
+                      </div>
+                    )}
+
+                    {uploadPreview.length > 0 && (
+                      <div className="flex gap-3">
+                        <Button 
+                          variant="outline" 
+                          onClick={() => {
+                            setUploadPreview([]);
+                            setUploadError(null);
+                            const input = document.getElementById('csv-upload') as HTMLInputElement;
+                            if (input) input.value = '';
+                          }}
+                          className="flex-1 font-bold h-11 rounded-xl"
+                          disabled={uploading}
+                        >
+                          Cancel
+                        </Button>
+                        <Button 
+                          onClick={handleConfirmUpload} 
+                          disabled={uploading} 
+                          className="flex-[2] font-bold h-11 rounded-xl shadow-lg shadow-primary/20"
+                        >
+                          {uploading ? (
+                            <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Processing...</>
+                          ) : (
+                            <>Confirm Import ({uploadPreview.length} Questions)</>
+                          )}
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 </DialogContent>
               </Dialog>
-            )}
+            </div>
+          )}
           </div>
         </div>
 

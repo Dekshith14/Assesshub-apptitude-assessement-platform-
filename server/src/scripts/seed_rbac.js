@@ -15,16 +15,26 @@ const PERMISSIONS = [
     { code: 'manage_candidates', description: 'Can manage candidates and invites' },
     { code: 'assign_hierarchy', description: 'Can assign recruiters to managers' },
     { code: 'assign_roles', description: 'Can assign roles to users' },
-    { code: 'publish_assessment', description: 'Can publish/activate assessments' }
+    { code: 'publish_assessment', description: 'Can publish/activate assessments' },
+    { code: 'edit_assessment_security', description: 'Can configure anti-cheating, dev-mode detection, and browser lockdown' },
+    { code: 'edit_assessment_scheduling', description: 'Can modify assessment timers, activation windows, and expiration dates' },
+    { code: 'edit_assessment_instructions', description: 'Can update custom instructions shown to candidates' },
+    { code: 'bulk_delete_assessments', description: 'Can perform mass-deletion of assessment records' }
 ];
 
 const ROLE_MAPPINGS = {
-    'SUPER_ADMIN': PERMISSIONS.map(p => p.code), // All permissions
+    'SUPER_ADMIN': [
+        'invite_users', 'manage_roles', 'create_questions', 'edit_questions', 'delete_questions',
+        'create_assessments', 'delete_assessments', 'view_questions', 'view_reports',
+        'manage_candidates', 'assign_hierarchy', 'assign_roles', 'publish_assessment',
+        'edit_assessment_security', 'edit_assessment_scheduling', 'edit_assessment_instructions',
+        'bulk_delete_assessments'
+    ],
     'ADMIN': [
         'manage_roles', 'create_questions', 'edit_questions', 'delete_questions',
         'create_assessments', 'delete_assessments', 'view_reports', 'manage_candidates',
         'assign_hierarchy', 'invite_users', 'view_questions', 'assign_roles',
-        'publish_assessment'
+        'publish_assessment', 'bulk_delete_assessments'
     ],
     'RECRUITER': [
         'create_questions', 'edit_questions', 'delete_questions',

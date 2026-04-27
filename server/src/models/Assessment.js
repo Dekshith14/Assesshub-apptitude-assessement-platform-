@@ -196,6 +196,24 @@ export const deleteAssessment = async (id, tenantId = null) => {
     return result.rows[0];
 };
 
+export const deleteAssessments = async (ids, tenantId = null) => {
+    if (!ids || ids.length === 0) return 0;
+    
+    let queryText = 'DELETE FROM assessments WHERE id = ANY($1)';
+    const params = [ids];
+
+    if (tenantId) {
+        queryText += ' AND tenant_id = $2';
+        params.push(tenantId);
+    }
+
+    const result = await query(
+        `${queryText} RETURNING id`,
+        params
+    );
+    return result.rowCount;
+};
+
 export const assignQuestionsToAssessment = async (assessmentId, questionIds) => {
     const client = await getClient();
 

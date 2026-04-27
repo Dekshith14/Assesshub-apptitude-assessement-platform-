@@ -154,9 +154,30 @@ export const createAssessment = async (req, res, next) => {
 export const updateAssessment = async (req, res, next) => {
     try {
         const { id } = req.params;
-        const { tenantId, roles } = req.auth;
+        const { tenantId, roles, permissions } = req.auth;
         const isSuperAdmin = roles.includes('SUPER_ADMIN');
-        const { title, description, instructions, durationMinutes, isActive, status, securityConfig, expiresAt, availableFrom, availableUntil } = req.body;
+        const userPerms = permissions || [];
+        const { 
+            title, description, instructions, durationMinutes, isActive, 
+            status, securityConfig, expiresAt, availableFrom, availableUntil 
+        } = req.body;
+
+        // Security Enforcement: Refined Granular Checks
+        // 1. Scheduling / Timer Checks
+        const isTouchingScheduling = durationMinutes !== undefined || availableFrom !== undefined || availableUntil !== undefined || expiresAt !== undefined;
+        if (isTouchingScheduling && !isSuperAdmin && !userPerms.includes('edit_assessment_scheduling')) {
+            return res.status(403).json({ success: false, message: 'Access Denied: Missing permission to modify assessment scheduling/timer.' });
+        }
+
+        // 2. Instructions Checks
+        if (instructions !== undefined && !isSuperAdmin && !userPerms.includes('edit_assessment_instructions')) {
+            return res.status(403).json({ success: false, message: 'Access Denied: Missing permission to modify assessment instructions.' });
+        }
+
+        // 3. Exam Security Checks
+        if (securityConfig !== undefined && !isSuperAdmin && !userPerms.includes('edit_assessment_security')) {
+            return res.status(403).json({ success: false, message: 'Access Denied: Missing permission to modify exam security settings.' });
+        }
 
         const updates = {};
         if (title !== undefined) updates.title = title;
@@ -225,6 +246,30 @@ export const deleteAssessment = async (req, res, next) => {
         res.json({
             success: true,
             message: 'Assessment deleted successfully'
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const bulkDeleteAssessments = async (req, res, next) => {
+    try {
+        const { ids } = req.body;
+        const { tenantId, roles } = req.auth;
+        const isSuperAdmin = roles.includes('SUPER_ADMIN');
+
+        if (!ids || !Array.isArray(ids) || ids.length === 0) {
+            return res.status(400).json({
+                success: false,
+                message: 'Assessment IDs array is required'
+            });
+        }
+
+        const deletedCount = await Assessment.deleteAssessments(ids, isSuperAdmin ? null : tenantId);
+
+        res.json({
+            success: true,
+            message: `${deletedCount} assessments deleted successfully`
         });
     } catch (error) {
         next(error);

@@ -1,5 +1,6 @@
 import * as Question from '../models/Question.js';
 import * as Domain from '../models/Domain.js';
+import * as User from '../models/User.js';
 import { query } from '../config/database.js';
 
 export const getQuestions = async (req, res, next) => {
@@ -7,11 +8,18 @@ export const getQuestions = async (req, res, next) => {
         const { domain, domainId, difficulty, search, page = 1, limit = 10 } = req.query;
         const { userId, tenantId, roles, managerId, domainId: userDomainId } = req.auth;
 
+        // Always resolve fresh managerId from DB for Recruiters/Managers to prevent visibility issues
+        let currentManagerId = managerId;
+        if (roles.includes('RECRUITER') || roles.includes('MANAGER')) {
+            const freshUser = await User.findUserById(userId);
+            currentManagerId = freshUser?.manager_id || userId;
+        }
+
         const filters = {
             search,
             limit: parseInt(limit),
             offset: (parseInt(page) - 1) * parseInt(limit),
-            managerId: managerId || userId, // For Managers, they are their own scope head
+            managerId: currentManagerId, 
             userDomainId,
             role: roles.includes('ADMIN') || roles.includes('SUPER_ADMIN') ? 'ADMIN' : (roles.includes('MANAGER') ? 'MANAGER' : 'RECRUITER')
         };
@@ -56,7 +64,14 @@ export const getQuestions = async (req, res, next) => {
 export const createQuestion = async (req, res, next) => {
     try {
         const { domain, domainId, questionText, options, correctAnswer, difficulty } = req.body;
-        const { userId, tenantId, managerId } = req.auth;
+        const { userId, tenantId, roles } = req.auth;
+
+        // Resolve fresh managerId
+        let currentManagerId = null;
+        if (roles.includes('RECRUITER') || roles.includes('MANAGER')) {
+            const freshUser = await User.findUserById(userId);
+            currentManagerId = freshUser?.manager_id || userId;
+        }
 
         // Validate input
         if ((!domain && !domainId) || !questionText || !options || correctAnswer === undefined) {
@@ -75,7 +90,7 @@ export const createQuestion = async (req, res, next) => {
             correctAnswer,
             difficulty,
             domainId || null,
-            managerId
+            currentManagerId
         );
 
         res.status(201).json({
@@ -90,7 +105,7 @@ export const createQuestion = async (req, res, next) => {
 export const bulkCreateQuestions = async (req, res, next) => {
     try {
         const { questions } = req.body;
-        const { userId, tenantId, managerId } = req.auth;
+        const { userId, tenantId, roles, managerId } = req.auth;
 
         if (!Array.isArray(questions) || questions.length === 0) {
             return res.status(400).json({
@@ -101,7 +116,13 @@ export const bulkCreateQuestions = async (req, res, next) => {
 
         // Domain Cache to avoid duplicate queries/creates
         const domainCache = new Map();
-        const scopedManagerId = managerId || userId;
+        
+        // Resolve fresh managerId
+        let scopedManagerId = null;
+        if (roles.includes('RECRUITER') || roles.includes('MANAGER')) {
+            const freshUser = await User.findUserById(userId);
+            scopedManagerId = freshUser?.manager_id || userId;
+        }
 
         const questionsToCreate = [];
         for (const q of questions) {
