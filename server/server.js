@@ -2,6 +2,9 @@ import app from './src/app.js';
 import pool from './src/config/database.js';
 import { runMigration } from './src/scripts/migrate.js';
 import { AUTH_CONFIG } from './src/config/security.js';
+
+// Increase UV_THREADPOOL_SIZE to handle more concurrent DB operations
+process.env.UV_THREADPOOL_SIZE = 128;
  
 const PORT = process.env.PORT || 5000;
  
@@ -24,6 +27,10 @@ async function startServer() {
             console.log(`📝 Environment: ${process.env.NODE_ENV || 'development'}`);
             console.log(`🌐 CORS enabled for: ${process.env.CORS_ORIGIN || 'https://Xeskillz.xevyte.com'}`);
         });
+
+        // Optimization for high concurrency / load testing
+        server.keepAliveTimeout = 65000; // 65 seconds
+        server.headersTimeout = 66000;   // Slightly more than keepAliveTimeout
  
         // Graceful shutdown handler
         const shutdown = (signal) => {

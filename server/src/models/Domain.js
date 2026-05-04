@@ -28,7 +28,8 @@ export const findDomainsRoleAware = async (actorId, tenantId, roles, managerId) 
                     'medium', COUNT(*) FILTER (WHERE LOWER(TRIM(q.difficulty)) = 'medium' OR q.difficulty IS NULL)::int,
                     'hard', COUNT(*) FILTER (WHERE LOWER(TRIM(q.difficulty)) = 'hard')::int
                 ) FROM questions q 
-                 WHERE (q.domain_id = d.id OR (q.domain_id IS NULL AND q.domain::text = d.slug))) as counts
+                 WHERE (q.domain_id = d.id OR (q.domain_id IS NULL AND q.domain::text = d.slug))
+                 AND q.is_deleted = false) as counts
             FROM domains d
             WHERE d.is_active = true
             ORDER BY d.slug`;
@@ -43,7 +44,8 @@ export const findDomainsRoleAware = async (actorId, tenantId, roles, managerId) 
                     'hard', COUNT(*) FILTER (WHERE LOWER(TRIM(q.difficulty)) = 'hard')::int
                 ) FROM questions q 
                  WHERE (q.domain_id = d.id OR (q.domain_id IS NULL AND q.domain::text = d.slug))
-                 AND (q.tenant_id = $1 OR q.tenant_id IS NULL)) as counts
+                 AND (q.tenant_id = $1 OR q.tenant_id IS NULL)
+                 AND q.is_deleted = false) as counts
             FROM domains d
             WHERE d.is_active = true
             AND (d.tenant_id = $1 OR d.tenant_id IS NULL OR d.recruiter_id IS NULL)
@@ -60,7 +62,8 @@ export const findDomainsRoleAware = async (actorId, tenantId, roles, managerId) 
                 ) FROM questions q 
                  WHERE (q.domain_id = d.id OR (q.domain_id IS NULL AND q.domain::text = d.slug))
                  AND (q.tenant_id = $1 OR q.tenant_id IS NULL)
-                 AND (q.created_by_manager_id = $2 OR q.tenant_id IS NULL)) as counts
+                 AND (q.created_by_manager_id = $2 OR q.tenant_id IS NULL)
+                 AND q.is_deleted = false) as counts
             FROM domains d
             WHERE d.is_active = true
             AND (d.tenant_id = $1 OR d.tenant_id IS NULL OR d.recruiter_id IS NULL)
@@ -78,7 +81,8 @@ export const findDomainsRoleAware = async (actorId, tenantId, roles, managerId) 
                 ) FROM questions q 
                  WHERE (q.domain_id = d.id OR (q.domain_id IS NULL AND q.domain::text = d.slug))
                  AND (q.tenant_id = $1 OR q.tenant_id IS NULL)
-                 AND (q.created_by_manager_id = $3 OR q.created_by_manager_id = $2 OR q.tenant_id IS NULL)) as counts
+                 AND (q.created_by_manager_id = $3 OR q.created_by_manager_id = $2 OR q.tenant_id IS NULL)
+                 AND q.is_deleted = false) as counts
             FROM domains d
             WHERE d.is_active = true
             AND (d.tenant_id = $1 OR d.tenant_id IS NULL OR d.recruiter_id IS NULL)
@@ -91,7 +95,8 @@ export const findDomainsRoleAware = async (actorId, tenantId, roles, managerId) 
             SELECT d.*, 
                 (SELECT jsonb_build_object('total', COUNT(*)::int) FROM questions q 
                  WHERE (q.domain_id = d.id OR (q.domain_id IS NULL AND q.domain::text = d.slug))
-                 AND q.tenant_id = $1 AND q.created_by = $2) as counts
+                 AND q.tenant_id = $1 AND q.created_by = $2
+                 AND q.is_deleted = false) as counts
             FROM domains d
             WHERE d.is_active = true
             AND (d.tenant_id = $1 OR d.tenant_id IS NULL)
@@ -125,10 +130,13 @@ export const deleteDomain = async (id) => {
     if (domainRes.rows.length === 0) return null;
     const slug = domainRes.rows[0].slug;
 
-    // 2. Cascade delete questions linked to this domain
-    // We check both domain_id and the legacy domain (slug) column
+    // 2. Soft-delete questions linked to this domain so historical
+    //    assessment reports (response data, scores) remain intact.
     await query(
-        'DELETE FROM questions WHERE domain_id = $1 OR (domain_id IS NULL AND domain::text = $2)',
+        `UPDATE questions
+         SET is_deleted = true, deleted_at = NOW()
+         WHERE (domain_id = $1 OR (domain_id IS NULL AND domain::text = $2))
+         AND is_deleted = false`,
         [id, slug]
     );
 

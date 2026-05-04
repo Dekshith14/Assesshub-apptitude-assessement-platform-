@@ -11,9 +11,9 @@ const pool = new Pool({
   database: process.env.DB_NAME || 'aptitude_ace',
   user: process.env.DB_USER || 'postgres',
   password: process.env.DB_PASSWORD,
-  max: process.env.NODE_ENV === 'production' ? 50 : 20, // Increased for production scaling
+  max: 100, // Increased for 500 user load test scaling
   idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 2000,
+  connectionTimeoutMillis: 10000, // Increased to 10s to handle queuing during load spikes
   ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : false
 });
 

@@ -45,12 +45,13 @@ export default function DeleteConfirmDialog({
           </AlertDialogTitle>
           <AlertDialogDescription asChild>
             <div className="space-y-3">
-              <p>This action cannot be undone.</p>
+              <p>This action cannot be undone. The selected questions will be permanently removed from your question bank.</p>
               {usedInAssessments > 0 && (
                 <div className="flex items-start gap-2 rounded-lg border border-yellow-500/50 bg-yellow-500/5 p-3 text-sm text-yellow-700 dark:text-yellow-400">
                   <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
                   <span>
-                    {usedInAssessments} of {count} selected question{count > 1 ? 's are' : ' is'} used in existing assessments. Deleting {count > 1 ? 'them' : 'it'} will remove {count > 1 ? 'them' : 'it'} from those assessments.
+                    <strong>{usedInAssessments}</strong> of {count} selected question{count > 1 ? 's are' : ' is'} used in existing assessments.
+                    {' '}Deleting {count > 1 ? 'them' : 'it'} will hide {count > 1 ? 'them' : 'it'} from your question bank, but <strong>all historical assessment reports and candidate scores will remain fully intact</strong>.
                   </span>
                 </div>
               )}

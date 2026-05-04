@@ -6,6 +6,7 @@ import DashboardLayout from '@/components/layout/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
+import { motion, AnimatePresence } from 'framer-motion';
 import { Badge } from '@/components/ui/badge';
 import { MagicCard } from '@/components/ui/MagicCard';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -44,13 +45,22 @@ import {
   Trash2,
   Eye,
   Info,
+  Brain,
+  Calculator,
+  Users,
+  BarChart3,
+  Database,
+  Code2,
+  Cpu,
+  Layers,
+  Sparkles,
+  Pencil
 } from 'lucide-react';
 import QuestionDetailDialog from '@/components/questions/QuestionDetailDialog';
 import DeleteConfirmDialog from '@/components/questions/DeleteConfirmDialog';
 import EditQuestionDialog from '@/components/questions/EditQuestionDialog';
 import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Pencil } from 'lucide-react';
 import {
   Pagination,
   PaginationContent,
@@ -76,7 +86,83 @@ interface Domain {
   id: string;
   name: string;
   slug: string;
+  question_count?: number;
 }
+
+const DOMAIN_STYLES: Record<string, { 
+  color: string, 
+  icon: any, 
+  gradient: string,
+  badge: string,
+  light: string,
+  glow: string
+}> = {
+  'arithmetic': { 
+    color: 'text-blue-600 dark:text-blue-400', 
+    icon: Calculator, 
+    gradient: 'from-blue-500/10 via-blue-500/5 to-indigo-500/10 border-blue-200/50 dark:border-blue-500/30 hover:border-blue-400 dark:hover:border-blue-400 dark:bg-blue-950/20',
+    badge: 'bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-500/20 dark:text-blue-300 dark:border-blue-500/30 hover:bg-blue-200 dark:hover:bg-blue-500/30',
+    light: 'bg-blue-50/50 dark:bg-blue-500/10',
+    glow: 'bg-blue-500'
+  },
+  'behavioral': { 
+    color: 'text-emerald-600 dark:text-emerald-400', 
+    icon: Users, 
+    gradient: 'from-emerald-500/10 via-emerald-500/5 to-teal-500/10 border-emerald-200/50 dark:border-emerald-500/30 hover:border-emerald-400 dark:hover:border-emerald-400 dark:bg-emerald-950/20',
+    badge: 'bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/30 hover:bg-emerald-200 dark:hover:bg-emerald-500/30',
+    light: 'bg-emerald-50/50 dark:bg-emerald-500/10',
+    glow: 'bg-emerald-500'
+  },
+  'logical_reasoning': { 
+    color: 'text-amber-600 dark:text-amber-400', 
+    icon: Brain, 
+    gradient: 'from-amber-500/10 via-amber-500/5 to-orange-500/10 border-amber-200/50 dark:border-amber-500/30 hover:border-amber-400 dark:hover:border-amber-400 dark:bg-amber-950/20',
+    badge: 'bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/30 hover:bg-amber-200 dark:hover:bg-amber-500/30',
+    light: 'bg-amber-50/50 dark:bg-amber-500/10',
+    glow: 'bg-amber-500'
+  },
+  'quantitative_aptitude': { 
+    color: 'text-rose-600 dark:text-rose-400', 
+    icon: BarChart3, 
+    gradient: 'from-rose-500/10 via-rose-500/5 to-pink-500/10 border-rose-200/50 dark:border-rose-500/30 hover:border-rose-400 dark:hover:border-rose-400 dark:bg-rose-950/20',
+    badge: 'bg-rose-100 text-rose-700 border-rose-200 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/30 hover:bg-rose-200 dark:hover:bg-rose-500/30',
+    light: 'bg-rose-50/50 dark:bg-rose-500/10',
+    glow: 'bg-rose-500'
+  },
+  'big_data': { 
+    color: 'text-cyan-600 dark:text-cyan-400', 
+    icon: Database, 
+    gradient: 'from-cyan-500/10 via-cyan-500/5 to-sky-500/10 border-cyan-200/50 dark:border-cyan-500/30 hover:border-cyan-400 dark:hover:border-cyan-400 dark:bg-cyan-950/20',
+    badge: 'bg-cyan-100 text-cyan-700 border-cyan-200 dark:bg-cyan-500/20 dark:text-cyan-300 dark:border-cyan-500/30 hover:bg-cyan-200 dark:hover:bg-cyan-500/30',
+    light: 'bg-cyan-50/50 dark:bg-cyan-500/10',
+    glow: 'bg-cyan-500'
+  },
+  'data_analytics': { 
+    color: 'text-violet-600 dark:text-violet-400', 
+    icon: BarChart3, 
+    gradient: 'from-violet-500/10 via-violet-500/5 to-purple-500/10 border-violet-200/50 dark:border-violet-500/30 hover:border-violet-400 dark:hover:border-violet-400 dark:bg-violet-950/20',
+    badge: 'bg-violet-100 text-violet-700 border-violet-200 dark:bg-violet-500/20 dark:text-violet-300 dark:border-violet-500/30 hover:bg-violet-200 dark:hover:bg-violet-500/30',
+    light: 'bg-violet-50/50 dark:bg-violet-500/10',
+    glow: 'bg-violet-500'
+  },
+  'sap_abap': { 
+    color: 'text-sky-600 dark:text-sky-400', 
+    icon: Code2, 
+    gradient: 'from-sky-500/10 via-sky-500/5 to-blue-500/10 border-sky-200/50 dark:border-sky-500/30 hover:border-sky-400 dark:hover:border-sky-400 dark:bg-sky-950/20',
+    badge: 'bg-sky-100 text-sky-700 border-sky-200 dark:bg-sky-500/20 dark:text-sky-300 dark:border-sky-500/30 hover:bg-sky-200 dark:hover:bg-sky-500/30',
+    light: 'bg-sky-50/50 dark:bg-sky-500/10',
+    glow: 'bg-sky-500'
+  }
+};
+
+const DEFAULT_STYLE = {
+  color: 'text-slate-600 dark:text-slate-400',
+  icon: Layers,
+  gradient: 'from-slate-500/10 via-slate-500/5 to-slate-500/10 border-slate-200/50 dark:border-slate-500/30 hover:border-slate-400 dark:hover:border-slate-400 dark:bg-slate-950/20',
+  badge: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-500/20 dark:text-slate-300 dark:border-slate-500/30 hover:bg-slate-200 dark:hover:bg-slate-500/30',
+  light: 'bg-slate-50/50 dark:bg-slate-500/10',
+  glow: 'bg-slate-500'
+};
 
 export default function Questions() {
   const { user, loading: authLoading } = useAuth();
@@ -95,6 +181,7 @@ export default function Questions() {
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [domainFilter, setDomainFilter] = useState<string>('all');
+  const [difficultyFilter, setDifficultyFilter] = useState<string>('all');
   const [currentPage, setCurrentPage] = useState(1);
   const [rowsPerPage] = useState(10);
 
@@ -140,7 +227,7 @@ export default function Questions() {
     if (user && !initialLoading) {
       fetchQuestions();
     }
-  }, [currentPage, domainFilter, debouncedSearch]);
+  }, [currentPage, domainFilter, debouncedSearch, difficultyFilter]);
 
   const fetchInitialData = async () => {
     setInitialLoading(true);
@@ -155,21 +242,24 @@ export default function Questions() {
           page: 1,
           limit: rowsPerPage,
           search: debouncedSearch || undefined,
-          domainId: domainFilter === 'all' ? undefined : domainFilter
+          domainId: domainFilter === 'all' ? undefined : domainFilter,
+          difficulty: difficultyFilter === 'all' ? undefined : difficultyFilter
         });
       } else if (isRecruiter) {
         fetchPromise = questionsAPI.getAssigned({
           page: 1,
           limit: rowsPerPage,
           search: debouncedSearch || undefined,
-          domainId: domainFilter === 'all' ? undefined : domainFilter
+          domainId: domainFilter === 'all' ? undefined : domainFilter,
+          difficulty: difficultyFilter === 'all' ? undefined : difficultyFilter
         });
       } else {
         fetchPromise = questionsAPI.getAll({
           page: 1,
           limit: rowsPerPage,
           domainId: domainFilter === 'all' ? undefined : domainFilter,
-          search: debouncedSearch || undefined
+          search: debouncedSearch || undefined,
+          difficulty: difficultyFilter === 'all' ? undefined : difficultyFilter
         });
       }
 
@@ -214,21 +304,24 @@ export default function Questions() {
           page: currentPage,
           limit: rowsPerPage,
           search: debouncedSearch || undefined,
-          domainId: domainFilter === 'all' ? undefined : domainFilter
+          domainId: domainFilter === 'all' ? undefined : domainFilter,
+          difficulty: difficultyFilter === 'all' ? undefined : difficultyFilter
         });
       } else if (isRecruiter) {
         questionsPromise = questionsAPI.getAssigned({
           page: currentPage,
           limit: rowsPerPage,
           search: debouncedSearch || undefined,
-          domainId: domainFilter === 'all' ? undefined : domainFilter
+          domainId: domainFilter === 'all' ? undefined : domainFilter,
+          difficulty: difficultyFilter === 'all' ? undefined : difficultyFilter
         });
       } else {
         questionsPromise = questionsAPI.getAll({
           page: currentPage,
           limit: rowsPerPage,
           domainId: domainFilter === 'all' ? undefined : domainFilter,
-          search: debouncedSearch || undefined
+          search: debouncedSearch || undefined,
+          difficulty: difficultyFilter === 'all' ? undefined : difficultyFilter
         });
       }
 
@@ -373,6 +466,7 @@ export default function Questions() {
 
     const filters = {
       domainId: domainFilter === 'all' ? undefined : domainFilter,
+      difficulty: difficultyFilter === 'all' ? undefined : difficultyFilter,
       search: debouncedSearch || undefined
     };
 
@@ -385,6 +479,7 @@ export default function Questions() {
     try {
       const filters = {
         domainId: domainFilter === 'all' ? undefined : domainFilter,
+        difficulty: difficultyFilter === 'all' ? undefined : difficultyFilter,
         search: debouncedSearch || undefined
       };
 
@@ -426,19 +521,24 @@ export default function Questions() {
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 min-h-[90px]">
           <div className="flex-1">
-            <div className="flex items-center gap-2 h-10 overflow-hidden">
-              <h1 className="text-2xl lg:text-3xl font-bold whitespace-nowrap">Question Bank</h1>
-              <div className="w-24 h-7 flex items-center">
+            <div className="flex items-center gap-3 h-10 overflow-hidden group">
+              <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary group-hover:rotate-12 transition-transform duration-500">
+                <Sparkles className="h-6 w-6" fill="currentColor" opacity={0.2} />
+              </div>
+              <h1 className="text-2xl lg:text-3xl font-black tracking-tight text-slate-900 dark:text-white">Question Bank</h1>
+              <div className="flex items-center ml-2">
                 {initialLoading ? (
                   <Skeleton className="h-7 w-20 rounded-full" />
                 ) : (
-                  <Badge variant="secondary" className="bg-primary/10 text-primary border-primary/20 font-bold px-3 h-7">
+                  <Badge variant="secondary" className="bg-primary/10 text-primary border-primary/20 font-bold px-3 h-7 rounded-full">
                     {totalCount} Total
                   </Badge>
                 )}
               </div>
             </div>
-            <p className="text-muted-foreground mt-1 h-6">Shared organizational question repository</p>
+            <p className="text-muted-foreground mt-1 h-6 font-medium text-sm flex items-center gap-2">
+              <Layers className="h-4 w-4" /> Shared organizational question repository
+            </p>
           </div>
           <div className="flex gap-2">
             {canWrite && selectedIds.size > 0 && (
@@ -563,34 +663,59 @@ export default function Questions() {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 min-h-[100px]">
           {initialLoading ? (
             Array(4).fill(0).map((_, i) => (
-              <Card key={i} className="h-[92px]"><CardContent className="pt-4 space-y-2"><Skeleton className="h-4 w-20" /><Skeleton className="h-8 w-12" /></CardContent></Card>
+              <Card key={i} className="h-[92px] shadow-none border-dashed"><CardContent className="pt-4 space-y-2"><Skeleton className="h-4 w-20" /><Skeleton className="h-8 w-12" /></CardContent></Card>
             ))
           ) : (
-            domains.map((domain: any) => {
-              // Try to match by ID or slug for active state
+            domains.map((domain: any, index) => {
               const isActive = domainFilter === domain.id || domainFilter === domain.slug;
+              const style = DOMAIN_STYLES[domain.slug] || DEFAULT_STYLE;
+              const Icon = style.icon;
+
               return (
-                <MagicCard
+                <motion.div
                   key={domain.id}
-                  className={cn(
-                    "cursor-pointer transition-all h-[92px] border-2",
-                    isActive ? "border-primary bg-primary/5 ring-1 ring-primary" : "border-border"
-                  )}
-                  onClick={() => {
-                    const nextFilter = isActive ? 'all' : domain.id;
-                    setDomainFilter(nextFilter);
-                    setCurrentPage(1);
-                    setSelectedIds(new Set());
-                    setIsAllSelectedGlobally(false);
-                  }}
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: index * 0.05 }}
+                  className="h-full"
                 >
-                  <CardContent className="pt-4 flex justify-between items-center w-full">
-                    <div className="overflow-hidden">
-                      <p className="text-sm text-muted-foreground truncate font-medium">{domain.name}</p>
-                      <p className="text-2xl font-bold tabular-nums">{domain.question_count ?? 0}</p>
-                    </div>
-                  </CardContent>
-                </MagicCard>
+                  <MagicCard
+                    className={cn(
+                      "cursor-pointer transition-all duration-500 h-[100px] border-2 relative group overflow-hidden bg-gradient-to-br",
+                      style.gradient,
+                      isActive ? "ring-2 ring-primary ring-offset-2 scale-[1.02] shadow-lg" : "hover:scale-[1.01]"
+                    )}
+                    onClick={() => {
+                      const nextFilter = isActive ? 'all' : domain.id;
+                      setDomainFilter(nextFilter);
+                      setCurrentPage(1);
+                      setSelectedIds(new Set());
+                      setIsAllSelectedGlobally(false);
+                    }}
+                  >
+                    <CardContent className="p-4 flex justify-between items-center w-full h-full relative z-20">
+                      <div className="overflow-hidden flex-1">
+                        <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground/80 mb-1">{domain.name}</p>
+                        <div className="flex items-baseline gap-1">
+                          <p className="text-3xl font-black tabular-nums tracking-tighter">{domain.question_count ?? 0}</p>
+                          <span className="text-[10px] font-bold text-muted-foreground/60 uppercase">Questions</span>
+                        </div>
+                      </div>
+                      <div className={cn(
+                        "w-12 h-12 rounded-2xl flex items-center justify-center transition-all duration-500 group-hover:rotate-12 group-hover:scale-110",
+                        style.light,
+                        style.color
+                      )}>
+                        <Icon className="h-6 w-6" strokeWidth={2.5} />
+                      </div>
+                    </CardContent>
+                    
+                    <div className={cn(
+                      "absolute -right-4 -bottom-4 w-24 h-24 rounded-full blur-3xl opacity-10 dark:opacity-20 transition-all duration-500 group-hover:opacity-40",
+                      style.glow
+                    )} />
+                  </MagicCard>
+                </motion.div>
               );
             })
           )}
@@ -635,75 +760,199 @@ export default function Questions() {
           </div>
         )}
 
-        {/* Filters and Table */}
-        <div className="flex gap-4 h-10 items-center">
-          <Search className="h-5 w-5 text-muted-foreground shrink-0" />
-          <Input placeholder="Search shared bank..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="max-w-md h-full" />
+        {/* Filters and Table Area */}
+        <div className="flex flex-col sm:flex-row gap-4 items-center justify-between bg-white dark:bg-slate-900/40 p-4 rounded-3xl border border-slate-200/60 dark:border-slate-800 backdrop-blur-md shadow-sm transition-all duration-300">
+          <div className="relative w-full sm:max-w-md group">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground transition-colors group-focus-within:text-primary" />
+            <Input 
+              placeholder="Search shared question bank..." 
+              value={searchQuery} 
+              onChange={(e) => setSearchQuery(e.target.value)} 
+              className="pl-11 h-12 bg-slate-50/50 dark:bg-black/40 border-slate-200/50 dark:border-slate-800/50 focus:border-primary/50 focus:ring-primary/20 transition-all rounded-2xl font-medium shadow-none text-sm" 
+            />
+          </div>
+          
+          <div className="flex flex-col sm:flex-row items-center gap-4 px-1">
+             <div className="text-[10px] font-black text-muted-foreground/50 dark:text-muted-foreground/40 uppercase tracking-[0.2em] mr-2">Filter by Difficulty</div>
+             <Select value={difficultyFilter} onValueChange={(val) => {
+               setDifficultyFilter(val);
+               setCurrentPage(1);
+               setSelectedIds(new Set());
+             }}>
+               <SelectTrigger className="w-[180px] h-10 rounded-xl bg-white/50 dark:bg-black/40 border-slate-200/50 dark:border-slate-800/50 font-bold text-xs uppercase tracking-wider">
+                 <SelectValue placeholder="All Difficulties" />
+               </SelectTrigger>
+               <SelectContent className="rounded-xl border-slate-200 dark:border-slate-800">
+                 <SelectItem value="all" className="font-bold text-xs uppercase tracking-wider">All Difficulties</SelectItem>
+                 <SelectItem value="easy" className="font-bold text-xs uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Easy</SelectItem>
+                 <SelectItem value="medium" className="font-bold text-xs uppercase tracking-wider text-amber-600 dark:text-amber-400">Medium</SelectItem>
+                 <SelectItem value="hard" className="font-bold text-xs uppercase tracking-wider text-rose-600 dark:text-rose-400">Hard</SelectItem>
+               </SelectContent>
+             </Select>
+          </div>
         </div>
 
         <Card className="min-h-[720px] shadow-sm border-border flex flex-col">
           <CardContent className="p-0">
             <Table>
-              <TableHeader><TableRow>
-                {canWrite && (
-                  <TableHead className="w-12">
-                    <Checkbox
-                      checked={selectedIds.size === questions.length && questions.length > 0}
-                      onCheckedChange={() => {
-                        if (selectedIds.size === questions.length) {
-                          setSelectedIds(new Set());
-                          setIsAllSelectedGlobally(false);
-                        } else {
-                          setSelectedIds(new Set(questions.map(q => q.id)));
-                        }
-                      }}
-                    />
-                  </TableHead>
-                )}
-                <TableHead>Domain</TableHead><TableHead>Question</TableHead><TableHead className="text-right">Action</TableHead>
-              </TableRow></TableHeader>
+              <TableHeader className="bg-slate-50/50 dark:bg-slate-900/50 border-y">
+                <TableRow className="hover:bg-transparent">
+                  {canWrite && (
+                    <TableHead className="w-12 px-6">
+                      <Checkbox
+                        checked={selectedIds.size === questions.length && questions.length > 0}
+                        onCheckedChange={() => {
+                          if (selectedIds.size === questions.length) {
+                            setSelectedIds(new Set());
+                            setIsAllSelectedGlobally(false);
+                          } else {
+                            setSelectedIds(new Set(questions.map(q => q.id)));
+                          }
+                        }}
+                      />
+                    </TableHead>
+                  )}
+                  <TableHead className="font-bold uppercase tracking-wider text-[11px] text-muted-foreground px-4">Domain</TableHead>
+                  <TableHead className="font-bold uppercase tracking-wider text-[11px] text-muted-foreground">Difficulty</TableHead>
+                  <TableHead className="font-bold uppercase tracking-wider text-[11px] text-muted-foreground">Question Content</TableHead>
+                  <TableHead className="text-right font-bold uppercase tracking-wider text-[11px] text-muted-foreground px-6">Action</TableHead>
+                </TableRow>
+              </TableHeader>
               <TableBody>
-                {loading && questions.length === 0 ? (
-                  Array(rowsPerPage).fill(0).map((_, i) => (
-                    <TableRow key={i} className="h-16">
-                      {canWrite && <TableCell><Skeleton className="h-4 w-4" /></TableCell>}
-                      <TableCell><Skeleton className="h-6 w-24" /></TableCell>
-                      <TableCell><Skeleton className="h-6 w-[300px]" /></TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex justify-end gap-1">
-                          <Skeleton className="h-8 w-8 rounded-md" />
-                          <Skeleton className="h-8 w-8 rounded-md" />
-                          <Skeleton className="h-8 w-8 rounded-md" />
-                        </div>
+                <AnimatePresence mode="popLayout">
+                  {loading && questions.length === 0 ? (
+                    Array(rowsPerPage).fill(0).map((_, i) => (
+                      <TableRow key={i} className="h-20 border-b">
+                        {canWrite && <TableCell className="px-6"><Skeleton className="h-4 w-4" /></TableCell>}
+                        <TableCell className="px-4"><Skeleton className="h-8 w-24 rounded-lg" /></TableCell>
+                        <TableCell><Skeleton className="h-6 w-[80%] rounded-md" /></TableCell>
+                        <TableCell className="text-right px-6">
+                          <div className="flex justify-end gap-1">
+                            <Skeleton className="h-9 w-9 rounded-xl" />
+                            <Skeleton className="h-9 w-9 rounded-xl" />
+                            <Skeleton className="h-9 w-9 rounded-xl" />
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  ) : questions.length === 0 ? (
+                    <TableRow className="h-80">
+                      <TableCell colSpan={canWrite ? 4 : 3} className="text-center p-0">
+                        <motion.div 
+                          initial={{ opacity: 0, scale: 0.9 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          className="flex flex-col items-center justify-center space-y-4"
+                        >
+                          <div className="w-20 h-20 rounded-3xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400">
+                            <FileQuestion className="h-10 w-10" />
+                          </div>
+                          <div className="space-y-1">
+                            <p className="text-xl font-black tracking-tight">No questions found</p>
+                            <p className="text-sm text-muted-foreground font-medium">Try adjusting your filters or search terms</p>
+                          </div>
+                          <Button 
+                            variant="outline" 
+                            size="sm" 
+                            className="rounded-full px-6 border-slate-200 dark:border-slate-800"
+                            onClick={() => {
+                              setSearchQuery('');
+                              setDomainFilter('all');
+                            }}
+                          >
+                            Reset all filters
+                          </Button>
+                        </motion.div>
                       </TableCell>
                     </TableRow>
-                  ))
-                ) : questions.length === 0 ? (
-                  <TableRow className="h-64"><TableCell colSpan={canWrite ? 4 : 3} className="text-center text-muted-foreground">No questions found</TableCell></TableRow>
-                ) : (
-                  questions.map((q) => (
-                    <TableRow key={q.id} className={cn("h-16 transition-colors", loading && "opacity-50")}>
-                      {canWrite && <TableCell><Checkbox checked={selectedIds.has(q.id)} onCheckedChange={() => {
-                        const next = new Set(selectedIds);
-                        if (next.has(q.id)) next.delete(q.id); else next.add(q.id);
-                        setSelectedIds(next);
-                      }} /></TableCell>}
-                      <TableCell><Badge variant="secondary">{q.domain_name || q.domain}</Badge></TableCell>
-                      <TableCell className="max-w-md truncate">{q.question_text}</TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex justify-end gap-1">
-                          <Button variant="ghost" size="icon" onClick={() => { setViewQuestion(q); setViewOpen(true); }}><Eye className="h-4 w-4" /></Button>
-                          {canWrite && (
-                            <>
-                              <Button variant="ghost" size="icon" onClick={() => { setEditQuestion(q); setEditOpen(true); }}><Pencil className="h-4 w-4" /></Button>
-                              <Button variant="ghost" size="icon" className="text-destructive hover:text-destructive hover:bg-destructive/10" onClick={() => handleDeleteClick([q.id])}><Trash2 className="h-4 w-4" /></Button>
-                            </>
-                          )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
+                  ) : (
+                    questions.map((q, idx) => (
+                      <motion.tr
+                        key={q.id}
+                        initial={{ opacity: 0, x: -10 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: idx * 0.03 }}
+                        className={cn(
+                          "h-20 group transition-all border-b hover:bg-slate-50/50 dark:hover:bg-slate-900/50",
+                          loading && "opacity-50 pointer-events-none"
+                        )}
+                      >
+                        {canWrite && (
+                          <TableCell className="px-6">
+                            <Checkbox 
+                              checked={selectedIds.has(q.id)} 
+                              onCheckedChange={() => {
+                                const next = new Set(selectedIds);
+                                if (next.has(q.id)) next.delete(q.id); else next.add(q.id);
+                                setSelectedIds(next);
+                              }} 
+                            />
+                          </TableCell>
+                        )}
+                        <TableCell className="px-4">
+                          <Badge 
+                            variant="secondary" 
+                            className={cn(
+                              "font-black px-3 py-1 border shadow-none rounded-lg text-[10px] uppercase tracking-wider",
+                              (DOMAIN_STYLES[q.domain] || DEFAULT_STYLE).badge
+                            )}
+                          >
+                            {q.domain_name || q.domain}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          <Badge 
+                            variant="outline" 
+                            className={cn(
+                              "font-bold px-2 py-0.5 rounded-full text-[10px] uppercase tracking-tighter",
+                              q.difficulty === 'easy' ? "text-emerald-600 border-emerald-200 bg-emerald-50 dark:bg-emerald-950/20 dark:border-emerald-800" :
+                              q.difficulty === 'medium' ? "text-amber-600 border-amber-200 bg-amber-50 dark:bg-amber-950/20 dark:border-amber-800" :
+                              "text-rose-600 border-rose-200 bg-rose-50 dark:bg-rose-950/20 dark:border-rose-800"
+                            )}
+                          >
+                            {q.difficulty}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="max-w-md font-medium text-slate-700 dark:text-slate-300">
+                          <div className="truncate group-hover:whitespace-normal group-hover:line-clamp-2 transition-all">
+                            {q.question_text}
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-right px-6">
+                          <div className="flex justify-end gap-1.5">
+                            <Button 
+                              variant="ghost" 
+                              size="icon" 
+                              className="w-9 h-9 rounded-xl hover:bg-white hover:shadow-md dark:hover:bg-slate-800 transition-all"
+                              onClick={() => { setViewQuestion(q); setViewOpen(true); }}
+                            >
+                              <Eye className="h-4 w-4" />
+                            </Button>
+                            {canWrite && (
+                              <>
+                                <Button 
+                                  variant="ghost" 
+                                  size="icon" 
+                                  className="w-9 h-9 rounded-xl hover:bg-white hover:shadow-md dark:hover:bg-slate-800 transition-all"
+                                  onClick={() => { setEditQuestion(q); setEditOpen(true); }}
+                                >
+                                  <Pencil className="h-4 w-4" />
+                                </Button>
+                                <Button 
+                                  variant="ghost" 
+                                  size="icon" 
+                                  className="w-9 h-9 rounded-xl text-destructive hover:text-white hover:bg-destructive hover:shadow-lg hover:shadow-destructive/20 transition-all" 
+                                  onClick={() => handleDeleteClick([q.id])}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </>
+                            )}
+                          </div>
+                        </TableCell>
+                      </motion.tr>
+                    ))
+                  )}
+                </AnimatePresence>
               </TableBody>
             </Table>
           </CardContent>

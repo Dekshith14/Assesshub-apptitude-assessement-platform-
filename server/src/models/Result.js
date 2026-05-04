@@ -63,25 +63,29 @@ export const findResultsByAssessmentIds = async (assessmentIds) => {
 };
 
 /**
- * Fetch detailed question-by-question responses for a candidate
+ * Fetch detailed question-by-question responses for a candidate.
+ *
+ * Uses LEFT JOIN on questions so that soft-deleted questions still appear
+ * in the report. COALESCE provides "[Deleted Question]" fallbacks for any
+ * question that has been removed from the bank after the assessment ran.
  */
 export const findDetailedResponsesByCandidateId = async (candidateId) => {
     const result = await query(
-        `SELECT 
-            q.question_text, 
-            q.options, 
-            q.correct_answer, 
-            q.domain, 
-            q.difficulty,
+        `SELECT
+            COALESCE(q.question_text, '[Deleted Question]') AS question_text,
+            COALESCE(q.options, '[]'::jsonb)               AS options,
+            q.correct_answer,
+            COALESCE(q.domain::text, 'unknown')            AS domain,
+            COALESCE(q.difficulty, 'unknown')              AS difficulty,
             r.selected_answer,
             r.answered_at,
-            CASE WHEN r.id IS NOT NULL THEN true ELSE false END as is_answered
+            CASE WHEN r.id IS NOT NULL THEN true ELSE false END AS is_answered
          FROM candidates c
          JOIN assessment_questions aq ON c.assessment_id = aq.assessment_id
-         JOIN questions q ON aq.question_id = q.id
-         LEFT JOIN responses r ON r.question_id = q.id AND r.candidate_id = c.id
+         LEFT JOIN questions q ON aq.question_id = q.id
+         LEFT JOIN responses r ON r.question_id = aq.question_id AND r.candidate_id = c.id
          WHERE c.id = $1
-         ORDER BY aq.question_order ASC NULLS LAST, q.created_at ASC`,
+         ORDER BY aq.question_order ASC NULLS LAST`,
         [candidateId]
     );
     return result.rows;

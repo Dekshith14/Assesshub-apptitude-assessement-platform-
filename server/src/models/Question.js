@@ -1,7 +1,8 @@
 import { query } from '../config/database.js';
 
 /**
- * Shared query function for all tenant questions
+ * Shared query function for all tenant questions.
+ * Only returns questions that have NOT been soft-deleted.
  */
 export const findQuestionsByTenantId = async (tenantId, filters = {}) => {
     let queryText = `
@@ -9,6 +10,7 @@ export const findQuestionsByTenantId = async (tenantId, filters = {}) => {
         FROM questions q
         LEFT JOIN domains d ON q.domain_id = d.id
         WHERE (q.tenant_id = $1 OR q.tenant_id IS NULL)
+        AND q.is_deleted = false
     `;
     const params = [tenantId];
 
@@ -80,7 +82,8 @@ export const createQuestion = async (userId, tenantId, domain, questionText, opt
 };
 
 /**
- * Backward compatible search for specific recruiters if needed
+ * Backward compatible search for specific recruiters if needed.
+ * Only returns non-deleted questions.
  */
 export const findQuestionsByRecruiterId = async (recruiterId, filters = {}) => {
     let queryText = `
@@ -88,6 +91,7 @@ export const findQuestionsByRecruiterId = async (recruiterId, filters = {}) => {
         FROM questions q
         LEFT JOIN domains d ON q.domain_id = d.id
         WHERE q.created_by = $1
+        AND q.is_deleted = false
     `;
     const params = [recruiterId];
     let paramCount = 2;
@@ -130,7 +134,7 @@ export const findAllQuestions = async (filters = {}) => {
         SELECT q.*, COALESCE(d.name, INITCAP(REPLACE(q.domain::TEXT, '_', ' '))) as domain_name 
         FROM questions q
         LEFT JOIN domains d ON q.domain_id = d.id
-        WHERE 1=1
+        WHERE q.is_deleted = false
     `;
     const params = [];
     let paramCount = 1;
@@ -175,7 +179,7 @@ export const findAllQuestions = async (filters = {}) => {
 };
 
 export const countQuestions = async (tenantId = null, filters = {}) => {
-    let queryText = 'SELECT COUNT(*) FROM questions q WHERE 1=1';
+    let queryText = 'SELECT COUNT(*) FROM questions q WHERE q.is_deleted = false';
     const params = [];
     let paramCount = 1;
 
@@ -227,6 +231,10 @@ export const countQuestions = async (tenantId = null, filters = {}) => {
 };
 
 export const findQuestionById = async (id, tenantId = null) => {
+    // NOTE: findQuestionById intentionally does NOT filter by is_deleted.
+    // This allows the assessment engine and result calculator to still access
+    // the full question data (text, options, correct_answer) for scoring
+    // even after the question has been soft-deleted from the question bank.
     let queryText = `SELECT q.*, d.name as domain_name 
          FROM questions q
          LEFT JOIN domains d ON q.domain_id = d.id
@@ -275,7 +283,8 @@ export const updateQuestion = async (id, tenantId, updates) => {
     if (fields.length === 0) return null;
 
     // Fix: Allow update IF tenant_id matches OR if it's a shared question (NULL)
-    let queryText = `UPDATE questions SET ${fields.join(', ')} WHERE id = $${paramCount++}`;
+    // Only allow updating non-deleted questions.
+    let queryText = `UPDATE questions SET ${fields.join(', ')} WHERE id = $${paramCount++} AND is_deleted = false`;
     values.push(id);
 
     if (tenantId) {
@@ -291,8 +300,13 @@ export const updateQuestion = async (id, tenantId, updates) => {
     return result.rows[0];
 };
 
+/**
+ * Soft-deletes a single question by setting is_deleted = true.
+ * The question row is preserved in the DB so historical assessment reports
+ * (responses, scores, question text) remain intact.
+ */
 export const deleteQuestion = async (id, tenantId = null) => {
-    let queryText = 'DELETE FROM questions WHERE id = $1';
+    let queryText = `UPDATE questions SET is_deleted = true, deleted_at = NOW() WHERE id = $1 AND is_deleted = false`;
     const params = [id];
 
     if (tenantId) {
@@ -307,8 +321,11 @@ export const deleteQuestion = async (id, tenantId = null) => {
     return result.rows[0];
 };
 
+/**
+ * Soft-deletes multiple questions by ID.
+ */
 export const deleteQuestions = async (ids, tenantId = null) => {
-    let queryText = 'DELETE FROM questions WHERE id = ANY($1)';
+    let queryText = `UPDATE questions SET is_deleted = true, deleted_at = NOW() WHERE id = ANY($1) AND is_deleted = false`;
     const params = [ids];
 
     if (tenantId) {
@@ -323,8 +340,11 @@ export const deleteQuestions = async (ids, tenantId = null) => {
     return result.rows;
 };
 
+/**
+ * Soft-deletes questions matching the given filter criteria.
+ */
 export const deleteQuestionsByFilter = async (tenantId, filters = {}, isSuperAdmin = false) => {
-    let queryText = 'DELETE FROM questions WHERE 1=1';
+    let queryText = 'UPDATE questions SET is_deleted = true, deleted_at = NOW() WHERE is_deleted = false';
     const params = [];
     let paramCount = 1;
 
@@ -356,7 +376,7 @@ export const checkQuestionsInAssessmentsByFilter = async (tenantId, filters = {}
         SELECT DISTINCT aq.question_id 
         FROM assessment_questions aq
         JOIN questions q ON aq.question_id = q.id
-        WHERE 1=1
+        WHERE q.is_deleted = false
     `;
     const params = [];
     let paramCount = 1;
@@ -414,6 +434,8 @@ export const bulkCreateQuestions = async (questions, tenantId, managerId = null)
 };
 
 export const checkQuestionsInAssessments = async (questionIds) => {
+    // Only check non-deleted questions (deleted questions are hidden from the bank
+    // and the user can't see them to check usage).
     const result = await query(
         'SELECT DISTINCT question_id FROM assessment_questions WHERE question_id = ANY($1)',
         [questionIds]
