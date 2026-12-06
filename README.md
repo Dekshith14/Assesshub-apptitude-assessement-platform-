@@ -1,4 +1,4 @@
-# 🚀 XeSkillz (AssessHub) - User Guide & Documentation
+# 🚀 MERITRIX - User Guide & Documentation
 
 Welcome to **XeSkillz**, a powerful enterprise-grade assessment platform. This document explains the system's workflow, roles, and functionalities in simple terms for everyone to understand.
 
